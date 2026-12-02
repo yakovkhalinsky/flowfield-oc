@@ -32,17 +32,17 @@ static const char *const FF_OUT_NAMES[3] = {"Gate", "Trig", "Clock"};
 /* the TX ids (ff_engine.h): a track's generator knobs */
 static const param_desc_t FF_TXD[FF_TX_COUNT] = {
     {"Part",     0, 3, 0, FF_ROLE_NAMES, FF_FMT_NAMES, ""},
-    {"Density",  0, 100, 85, 0, FF_FMT_PCT, ""},
+    {"Density",  0, 100, 100, 0, FF_FMT_PCT, ""},
     {"Melody",   0, 4, 0, FF_MELODY_NAMES, FF_FMT_NAMES, ""},
-    {"Oct jump", 0, 100, 25, 0, FF_FMT_PCT, ""},
+    {"Oct jump", 0, 100, 0, 0, FF_FMT_PCT, ""},
     {"Bass",     0, 3, 0, FF_BASS_NAMES, FF_FMT_NAMES, ""},
     {"Colour",   0, 100, 35, 0, FF_FMT_PCT, ""},
-    {"Oct pops", 0, 100, 30, 0, FF_FMT_PCT, ""},
+    {"Oct pops", 0, 100, 25, 0, FF_FMT_PCT, ""},
     {"Gate",     30, 180, 100, 0, FF_FMT_X100, ""},
     {"Kick",     0, 3, 0, FF_KICK_NAMES, FF_FMT_NAMES, ""},
     {"Density",  0, 100, 100, 0, FF_FMT_PCT, ""},
     {"Hats",     0, 3, 0, FF_HAT_NAMES, FF_FMT_NAMES, ""},
-    {"Density",  0, 100, 90, 0, FF_FMT_PCT, ""},
+    {"Density",  0, 100, 100, 0, FF_FMT_PCT, ""},
 };
 
 /* the P ids (ff_engine.h): 0..7 the song's, 8 the track's mute,
@@ -118,7 +118,7 @@ void ff_defaults(void)
     ff_set.kick_pat = FF_TXD[FF_TX_KICK_PAT].def;
     ff_set.kick_den = FF_TXD[FF_TX_KICK_DEN].def / 100.0;
     ff_set.snare_pat = FF_SNARE_BACK;
-    ff_set.snare_den = 0.9;
+    ff_set.snare_den = 1.0;             /* the page's own default */
     ff_set.hat_pat = FF_TXD[FF_TX_HAT_PAT].def;
     ff_set.hat_den = FF_TXD[FF_TX_HAT_DEN].def / 100.0;
     ff_apply_globals();

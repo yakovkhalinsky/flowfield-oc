@@ -36,9 +36,15 @@ ff_cross_t ff_pending_lead[12];
 uint32_t ff_pending_lead_n;
 
 /* ------------------------------------------------------------ PRNG --- */
+#ifdef FF_RNG_COUNT
+uint32_t ff_rng_draws;                 /* the baseline test's draw counter */
+#endif
 double ff_rng_next(ff_rng_t *g)
 {
     uint32_t t;
+#ifdef FF_RNG_COUNT
+    ff_rng_draws++;
+#endif
     g->a += 0x6D2B79F5u;
     t = g->a;
     t = (t ^ (t >> 15)) * (t | 1u);
@@ -79,7 +85,7 @@ void ff_seed_field(uint32_t seed)
     ff_rng_t r = {seed};
     int i;
     for (i = 0; i < 6; i++)
-        ff_phases[i] = ff_rng_next(&r) * (2.0 * FF_PI);
+        ff_phases[i] = ff_rng_next(&r) * FF_PI * 2.0;   /* the web's order: (r()*PI)*2 */
 }
 
 double ff_field_angle(double x, double y)
@@ -380,7 +386,7 @@ void ff_play_step(int s)
         if (kick_hit && frand() < ff_set.kick_den) {
             double vel = fhum();
             if (!ff_muted[FF_TR_KICK]) {
-                ff_note_on(FF_TR_KICK, 36, vel, at, 0.005);
+                ff_note_on(FF_TR_KICK, 36, vel, at, 0.24);
 #ifdef FF_NOTE_HOOK
                 FF_NOTE_HOOK(ff_step_index, FF_TR_KICK, 36, ff_vel127(vel));
 #endif
@@ -416,7 +422,7 @@ void ff_play_step(int s)
                 double vel = hat_vel * fhum();
                 if (!ff_muted[FF_TR_HATS]) {
                     ff_note_on(FF_TR_HATS, hat_open ? 46 : 42, vel, t_s,
-                               hat_open ? 0.15 : 0.005);
+                               hat_open ? 0.28 : 0.05);
 #ifdef FF_NOTE_HOOK
                     FF_NOTE_HOOK(ff_step_index, FF_TR_HATS, hat_open ? 46 : 42, ff_vel127(vel));
 #endif
@@ -429,7 +435,7 @@ void ff_play_step(int s)
                 && frand() < ff_set.hat_den) {
                 double vel = 0.6 * fhum();
                 if (!ff_muted[FF_TR_HATS]) {
-                    ff_note_on(FF_TR_HATS, 46, vel, t_s, 0.15);
+                    ff_note_on(FF_TR_HATS, 46, vel, t_s, 0.28);
 #ifdef FF_NOTE_HOOK
                     FF_NOTE_HOOK(ff_step_index, FF_TR_HATS, 46, ff_vel127(vel));
 #endif
@@ -534,7 +540,9 @@ void ff_play_step(int s)
         if (ncand && frand() < ff_set.lead_density) {
             ff_cross_t pick = cands[0];
             uint32_t k;
-            if (ff_set.melody_mode == FF_MELODY_FREE || ff_last_lead_row < 0) {
+            /* the web's pick order: the mode first, the no-last-note
+             * fallback (the fastest) only for smooth and leaps */
+            if (ff_set.melody_mode == FF_MELODY_FREE) {
                 for (k = 1; k < ncand; k++)
                     if (cands[k].speed > pick.speed) pick = cands[k];
             } else if (ff_set.melody_mode == FF_MELODY_HIGH) {
@@ -543,6 +551,9 @@ void ff_play_step(int s)
             } else if (ff_set.melody_mode == FF_MELODY_LOW) {
                 for (k = 1; k < ncand; k++)
                     if (cands[k].row > pick.row) pick = cands[k];
+            } else if (ff_last_lead_row < 0) {
+                for (k = 1; k < ncand; k++)
+                    if (cands[k].speed > pick.speed) pick = cands[k];
             } else if (ff_set.melody_mode == FF_MELODY_SMOOTH) {
                 for (k = 1; k < ncand; k++)
                     if (abs(cands[k].row - ff_last_lead_row) < abs(pick.row - ff_last_lead_row)) pick = cands[k];

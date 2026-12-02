@@ -1,0 +1,208 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Yakov Khalinsky */
+/* The baseline test: the C engine, driven through its real clock
+ * (oc_clock_advance, 735 samples at a time, oc_out_tick beside it as
+ * the platform calls it), on the forced-deterministic settings path,
+ * must reproduce the reference web engine's own logs on seed 31415:
+ *
+ *   (a) the crossings each step drains   ff_baseline_crossings.txt
+ *   (b) the note log, lead/bass/kick/hat  ff_baseline_notes.txt
+ *
+ * The goldens are generated from the page itself by
+ * tests/gen_ff_baseline.js - never edited by hand, and regenerated
+ * only from the reference flow.html. The settings are forced through
+ * the seam (densities full, swing and burst zero, no bass variation
+ * or octave pops, no lead octave jumps), so every chance call in the
+ * run draws from the one seeded stream in the web's order.
+ *
+ * The output layer is checked against the note log too: every note
+ * must raise its track's gate exactly once, and every gate must fall
+ * by the end. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#define FF_NOTE_HOOK ff_test_note_hook
+#define FF_CROSS_HOOK ff_test_cross_hook
+void ff_test_note_hook(uint32_t step, uint32_t part, int midi, int vel127);
+void ff_test_cross_hook(uint32_t step, const int *rows, uint32_t n,
+                        const int *lrows, uint32_t nl);
+
+#include "../firmware/oc_engine.c"
+
+/* ------------------------------------------------ the platform --- */
+static int gate_level[FF_NTRK];
+static unsigned gate_on_calls[FF_NTRK];
+
+void oc_cv_write(uint32_t ch, uint32_t pitch)
+{
+    (void)ch;
+    (void)pitch;
+}
+
+void oc_gate_write(uint32_t ch, uint32_t on)
+{
+    if (ch < FF_NTRK) {
+        if (on)
+            gate_on_calls[ch]++;
+        gate_level[ch] = on ? 1 : 0;
+    }
+}
+
+/* -------------------------------------------------- the record --- */
+static char cross_buf[1 << 16];
+static size_t cross_len;
+static char note_buf[1 << 16];
+static size_t note_len;
+static unsigned note_count[FF_NTRK];
+static const char *const PART_NAME[FF_NTRK] = {"lead", "bass", "kick", "hat"};
+
+void ff_test_cross_hook(uint32_t step, const int *rows, uint32_t n,
+                        const int *lrows, uint32_t nl)
+{
+    uint32_t i;
+    cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len,
+                                  "step %u all ", step);
+    if (!n)
+        cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len, "-");
+    for (i = 0; i < n; i++)
+        cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len,
+                                      "%s%d", i ? "," : "", rows[i]);
+    cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len, " lead ");
+    if (!nl)
+        cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len, "-");
+    for (i = 0; i < nl; i++)
+        cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len,
+                                      "%s%d", i ? "," : "", lrows[i]);
+    cross_len += (size_t)snprintf(cross_buf + cross_len, sizeof cross_buf - cross_len, "\n");
+}
+
+void ff_test_note_hook(uint32_t step, uint32_t part, int midi, int vel127)
+{
+    if (part < FF_NTRK)
+        note_count[part]++;
+    note_len += (size_t)snprintf(note_buf + note_len, sizeof note_buf - note_len,
+                                 "step %u part %s midi %d vel %d\n",
+                                 step, part < FF_NTRK ? PART_NAME[part] : "?", midi, vel127);
+}
+
+/* ---------------------------------------------------- the check --- */
+static char *read_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    char *buf;
+    if (!f)
+        return 0;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    buf = malloc((size_t)n + 1);
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        free(buf);
+        return 0;
+    }
+    fclose(f);
+    buf[n] = 0;
+    return buf;
+}
+
+static int compare(const char *what, const char *got, const char *want, const char *path)
+{
+    const char *g = got, *w = want;
+    unsigned line = 1;
+    if (!strcmp(got, want))
+        return 0;
+    while (*g && *w && *g == *w) {
+        if (*g == '\n')
+            line++;
+        g++;
+        w++;
+    }
+    fprintf(stderr, "ff_baseline: %s differs from %s at line %u\n", what, path, line);
+    {
+        char gl[256], wl[256];
+        const char *s;
+        size_t i;
+        s = g;
+        while (s > got && s[-1] != '\n') s--;
+        for (i = 0; s[i] && s[i] != '\n' && i < 250; i++) gl[i] = s[i];
+        gl[i] = 0;
+        s = w;
+        while (s > want && s[-1] != '\n') s--;
+        for (i = 0; s[i] && s[i] != '\n' && i < 250; i++) wl[i] = s[i];
+        wl[i] = 0;
+        fprintf(stderr, "  got:  %s\n  want: %s\n", gl, wl);
+    }
+    return 1;
+}
+
+int main(void)
+{
+    char *want_cross, *want_notes;
+    long guard = 0;
+    int fails = 0;
+    uint32_t tr;
+
+    oc_engine_init();
+    /* the forced-deterministic path, set through the seam */
+    oc_tx_set(FF_TR_HATS, FF_TX_HAT_DEN, 100);
+    oc_tx_set(FF_TR_BASS, FF_TX_BASS_VAR, 0);
+    oc_tx_set(FF_TR_BASS, FF_TX_BASS_OCT, 0);
+    oc_track_param_set(0, FF_P_BURST, 0);
+    ff_set.snare_den = 1.0;   /* the snare has no seam knob in P0: force it here */
+    oc_power_on();
+
+    while (ff_step_index < 128 && guard++ < 100000) {
+        oc_clock_advance(FF_SUBSTEP_SAMPLES);
+        oc_out_tick();
+    }
+    if (ff_step_index < 128) {
+        fprintf(stderr, "ff_baseline: the clock stalled at step %u\n", ff_step_index);
+        return 1;
+    }
+
+    want_cross = read_file("tests/ff_baseline_crossings.txt");
+    want_notes = read_file("tests/ff_baseline_notes.txt");
+    if (!want_cross || !want_notes) {
+        fprintf(stderr, "ff_baseline: the golden logs are missing "
+                        "(run from the repo root; regenerate with tests/gen_ff_baseline.js)\n");
+        return 1;
+    }
+    fails += compare("crossings", cross_buf, want_cross, "tests/ff_baseline_crossings.txt");
+    fails += compare("note log", note_buf, want_notes, "tests/ff_baseline_notes.txt");
+
+    /* the output layer: one gate rise per note, and silence after */
+    for (tr = 0; tr < FF_NTRK; tr++) {
+        if (gate_on_calls[tr] != note_count[tr]) {
+            fprintf(stderr, "ff_baseline: track %u raised its gate %u times for %u notes\n",
+                    tr, gate_on_calls[tr], note_count[tr]);
+            fails++;
+        }
+    }
+    if (getenv("FF_BASELINE_DUMP")) {
+        FILE *f = fopen("tests/ff_baseline_crossings.c.txt", "wb");
+        if (f) { fwrite(cross_buf, 1, cross_len, f); fclose(f); }
+        f = fopen("tests/ff_baseline_notes.c.txt", "wb");
+        if (f) { fwrite(note_buf, 1, note_len, f); fclose(f); }
+    }
+    oc_transport(2);                    /* the stop: every gate falls */
+    oc_clock_advance(FF_FS);
+    oc_out_tick();
+    for (tr = 0; tr < FF_NTRK; tr++) {
+        if (gate_level[tr]) {
+            fprintf(stderr, "ff_baseline: track %u's gate never fell\n", tr);
+            fails++;
+        }
+    }
+
+    if (fails)
+        return 1;
+    printf("ff_baseline: 128 steps, %u notes (lead %u, bass %u, kick %u, hat %u) - "
+           "crossings and note log match the web engine\n",
+           note_count[0] + note_count[1] + note_count[2] + note_count[3],
+           note_count[0], note_count[1], note_count[2], note_count[3]);
+    return 0;
+}
