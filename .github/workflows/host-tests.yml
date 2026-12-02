@@ -1,0 +1,57 @@
+name: host tests and device build
+
+# The port's engine against the FM-1's baseline: the port must play exactly what
+# the FM-1 plays. tools/build_host.sh generates the tables the engine reads and
+# runs the shared generator test (vendor/tessera/tests/tessera_test.c) with the
+# port's engine in place of the FM-1's.
+#
+# The device build compiles the same engine for the Teensy 4.0, so a change that
+# only breaks on the target (a type, a section, a size) is caught here. The
+# memory map is checked too: the v0.1.0 firmware bootlooped on the module
+# because the engine's .pool was an orphan section, which no build noticed.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: build and run the host test
+        run: tools/build_host.sh
+
+  device:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # The storage is read only (ZC, issuecomment-6677339063): the port never
+      # writes the program's flash and never writes the EEPROM (the
+      # calibration belongs to the module's own firmware). A write path is the
+      # one thing that can turn a firmware into a brick, so it is not in the
+      # port at all - and the build says so.
+      - name: no write path to the flash or the EEPROM
+        run: |
+          if grep -rnE 'flash_write|flash_erase|eeprom_write|lfs_format|lfs_file_write|lfs_remove|lfs_rename|EEPROM\.(put|write|update)|eepromemu_|LittleFS_Program|\.format\(|eraseFiles' firmware/ parts/; then echo "::error::the port has a write path to the flash or the EEPROM"; exit 1; fi
+      # The framework's own constants are a trap: FILE_READ is 0 and FILE_WRITE
+      # is 1 (cores/teensy4/FS.h:37-38) and littlefs's LFS_O_RDONLY is 1
+      # (LittleFS/src/littlefs/lfs.h:127), so fs.open(name, LFS_O_RDONLY) opens
+      # for WRITE. The reads are fs.open(name) and nothing else.
+      - name: the drive is opened for reading and nothing else
+        run: python3 tools/check_read_only.py
+      - name: install PlatformIO
+        run: pip install platformio
+      - name: build for the Teensy 4.0
+        run: pio run -e T40
+      - name: the sizes
+        run: pio run -e T40 -t size
+      # The memory map: no orphan RAM and nothing outside the startup's reach.
+      # The v0.1.0 firmware bootlooped on the module because the engine's .pool
+      # was an orphan (nothing ever wrote it), and nothing in the build noticed.
+      - name: the memory map
+        run: python3 tools/check_sections.py .pio/build/T40/firmware.elf
