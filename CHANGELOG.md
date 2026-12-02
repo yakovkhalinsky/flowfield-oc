@@ -1,9 +1,38 @@
 # Changelog
 
-The port's releases. The version is the one the firmware carries
+The firmware's releases. The version is the one the firmware carries
 (`firmware/oc_version.h`); the splash on the module's screen shows it.
 
-## Unreleased
+## v0.1.0 (flowfield-oc) - UNTESTED ON HARDWARE until Yakov confirms it
+
+The engine swap: **Flow Field** — the web sequencer's field,
+particles and music — replaces the Tessera engine behind the same
+port seam, on the same platform layer (seeded from tessera-oc,
+whose history follows below). The vendored submodule is gone; the
+tree is the project's own throughout.
+
+- `parts/ff_engine.c`: the engine, ported function for function
+  from the reference page — the seeded mulberry32 in the web's call
+  order, the flow field, the particle sim at the web's stage
+  (640×720) and frame cadence (60 Hz; the cadence is part of the
+  physics), playStep's lead / bass / kick / hats. The snare is
+  computed and routed nowhere: A lead, B bass, C kick pulses,
+  D hats pulses, the gate riding on the pitch CV.
+- `parts/ff_clock.c`, `ff_view.c`, `ff_store.c`: the transport and
+  the clocks (an external 24 ppqn clock on TR1 takes over, tempo
+  estimated from the pulses), the parameters and the screens' rows,
+  the project packed as FFO1 with a CRC.
+- The baseline (`tests/ff_baseline_test.c`, goldens from
+  `tests/gen_ff_baseline.js` run on the reference page): on the
+  forced-deterministic path the port reproduces the web engine's
+  crossings and note log exactly — 128 steps, 318 notes.
+- OVERVIEW is the field itself (`parts/oc_ui_field.c`): particles
+  as pixels, soloists as 2×2 blocks. The splash says FLOW FIELD.
+- `parts/mono_font.h`: the project's own 5×7 face, in the layout
+  the drawing kit reads; the vendored Tessera face went with the
+  submodule.
+
+## Unreleased (tessera-oc, the platform's history)
 
 ### UI, phase 3: OVERVIEW's lanes
 - `firmware/oc_ui.cpp` / `parts/oc_ui_overview.c`: OVERVIEW is four lanes, one per track. The header carries the transport, the tempo (or `---` while the clock follows TR1), the clock source and the selected track. Each lane shows the engine's own generator name (the hand-copied `GEN_NAME[]` table is gone), the current note on the CV (`C2` is 0 V), a 16-cell gate history, mute (`M`) and a pending ROLL (`~`). The history is sampled in `ui_draw`, never in the 1 kHz sampler. L turn selects the lane, R turn changes the generator, R tap opens TRACK, R long mutes.

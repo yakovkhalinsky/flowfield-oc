@@ -1,13 +1,19 @@
 # CLAUDE.md: start here
 
-This file and the docs it points to are enough to keep building tessera-oc
-standalone in Claude Code, with no outside agents. Read them in this order:
+This file and the docs it points to are enough to keep building
+flowfield-oc standalone in Claude Code, with no outside agents. Read
+them in this order:
 
 1. `docs/STATUS.md`: where the work is right now, what's next, and what's open.
-2. `docs/UI-PLAN.md`: the UI plan (phases, design, acceptance criteria, risks).
-3. `docs/GUIDE.md`: the panel and controls guide for users.
-4. `PORT-PLAN.md`, `README.md`, `CHANGELOG.md`: the port's background and history.
-5. `docs/briefs/`: the brief for each job that has been run, newest last.
+2. `docs/briefs/`: the brief for each job that has been run, newest last.
+3. `README.md`: what the firmware is, the output map, the build.
+4. `docs/GUIDE.md`: the panel and controls guide (its text lags the field
+   view; the pictures are current).
+5. `docs/UI-PLAN.md`, `CHANGELOG.md`: the platform layer's plan and history
+   (the platform is seeded from tessera-oc).
+
+The design of record for the engine is the scope in the working
+notes (`~/workspace/flowfield-uoc/scope.md`, outside the repo).
 
 ## The rule: write it down first
 
@@ -42,16 +48,16 @@ these files.
 ## Build, test, flash
 
 ```sh
-git submodule update --init --recursive   # vendor/tessera is a submodule; the build fails without it
-tools/build_host.sh                        # host tests
-pip install platformio && pio run -e T40   # device build -> .pio/build/T40/firmware.hex
+tools/build_host.sh                        # host tests (incl. the baseline)
+pio run -e T40                             # device build -> .pio/build/T40/firmware.hex
 pio run -e T40 -t size
 python3 tools/check_sections.py .pio/build/T40/firmware.elf
 ```
 
-`[env:T40]` already sets `-DOC_HW_UOC_A`. Flash the hex with the Teensy Loader.
-Only Yakov flashes, on his own computer: never with a Teensy attached to a build
-host.
+There is no submodule and nothing to generate: the tree builds as it
+stands. `[env:T40]` already sets `-DOC_HW_UOC_A`. Flash the hex with
+the Teensy Loader. Only Yakov flashes, on his own computer: never
+with a Teensy attached to a build host.
 
 ## Working rules
 
@@ -63,9 +69,23 @@ host.
 - Commit as `Yakov <646086+yakovkhalinsky@users.noreply.github.com>`.
 - Storage stays read-only: nothing saves to the module until a separate,
   reviewed storage PR.
-- No engine changes: the port has to play exactly what the FM-1 plays (see
-  `vendor/tessera/tests/tessera_baseline.txt`).
-- The engine runs in the 60 µs ISR. UI writes go only through
-  `tessera_param_set` or single `int16` stores.
+- **The engine must match the web**: the baseline
+  (`tests/ff_baseline_test.c`) holds the port to the reference page's
+  crossings and note log (`tests/ff_baseline_*.txt`). Regenerate the
+  goldens only from the reference `flow.html`, with
+  `tests/gen_ff_baseline.js`, and say so in the commit. If a change
+  alters the music, it alters the goldens deliberately — never edit
+  them by hand, and never weaken the test to make it pass.
+- Every chance choice in the engine draws from the one seeded
+  mulberry32 stream, in the web's call order — including the choices
+  whose results the module cannot use (the snare's velocity, the
+  hats' humanisation). That is what keeps the two engines in step.
+- The engine runs in the 60 µs ISR's advance. UI writes go only
+  through the seam's accessors (`oc_tx_set`, `oc_track_param_set`) or
+  single stores.
 - A display redraw holds SPI for about 1–1.5 ms, which delays the DAC. Keep
   flushes sliced.
+- Do not touch `firmware/oc_imxrt1062.ld` or the platform boot code
+  without a brief that says so: the memory map is the platform's,
+  and its checks (`tools/check_sections.py`, the CI read-only
+  greps) are the module's safety net.
