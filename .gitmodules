@@ -1,4 +1,0 @@
-[submodule "vendor/tessera"]
-	path = vendor/tessera
-	url = https://github.com/yakovkhalinsky/tessera.git
-	branch = port/engine-split
