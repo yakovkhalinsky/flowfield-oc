@@ -3,8 +3,8 @@
 /* The transport and the clocks.
  *
  * The platform advances the engine in samples (oc_clock_advance, in
- * the unity unit). The sim runs in 441-sample substeps (100 Hz, one
- * stepOnce of 0.6 web frames each) whenever the transport plays; the
+ * the unity unit). The sim runs in 735-sample substeps (60 Hz, one
+ * stepOnce of one web frame each) whenever the transport plays; the
  * music's steps fall on substep boundaries, the sim first and the
  * step after, as the web's frame loop has it. The internal clock
  * counts steps from the tempo; an external clock (24 ppqn on TR1,

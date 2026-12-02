@@ -69,7 +69,9 @@ cc -O2 -std=c99 -Wall -Wextra -Werror -Iparts -o "$OUT/oc_ui_nav_test" tests/oc_
 cc -O2 -std=c99 -Wall -Wextra -Werror -Iparts -o "$OUT/oc_ui_gfx_test" tests/oc_ui_gfx_test.c parts/oc_ui_gfx.c parts/oc_ui_screen.c
 # OVERVIEW's note name and gate history (parts/oc_ui_overview.c)
 cc -O2 -std=c99 -Wall -Wextra -Werror -Iparts -o "$OUT/oc_ui_overview_test" tests/oc_ui_overview_test.c parts/oc_ui_overview.c parts/oc_ui_gfx.c
+# OVERVIEW's field view (parts/oc_ui_field.c): the sim-to-panel mapping
+cc -O2 -std=c99 -Wall -Wextra -Werror -Iparts -o "$OUT/oc_ui_field_test" tests/oc_ui_field_test.c parts/oc_ui_field.c parts/oc_ui_gfx.c
 
 [ "$1" = build ] && exit 0
 
-"$OUT/ff_baseline_test" && "$OUT/oc_port_test" && "$OUT/oc_ui_test" && "$OUT/oc_ui_nav_test" && "$OUT/oc_ui_overview_test" && exec "$OUT/oc_ui_gfx_test"
+"$OUT/ff_baseline_test" && "$OUT/oc_port_test" && "$OUT/oc_ui_test" && "$OUT/oc_ui_nav_test" && "$OUT/oc_ui_overview_test" && "$OUT/oc_ui_field_test" && exec "$OUT/oc_ui_gfx_test"

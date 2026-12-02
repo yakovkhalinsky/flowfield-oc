@@ -39,10 +39,14 @@ extern "C" {
 enum { FF_TR_LEAD = 0, FF_TR_BASS, FF_TR_KICK, FF_TR_HATS, FF_NTRK };
 
 /* the sample rate the engine counts at, and the sim's substep: the
- * sim runs at 100 Hz, one stepOnce of 0.6 web frames a substep */
+ * sim runs at the web's own frame cadence, 60 Hz, one stepOnce of
+ * one web frame a substep. The cadence is part of the physics - the
+ * acceleration and the damping are per call, so a finer substep
+ * would lower every particle's terminal speed (at 100 Hz x 0.6 the
+ * stream tops out under the lead's speed gate and never sings). */
 #define FF_FS 44100u
-#define FF_SUBSTEP_SAMPLES (FF_FS / 100u) /* 441 */
-#define FF_SUBSTEP_DT 0.6                 /* web frames per substep */
+#define FF_SUBSTEP_SAMPLES (FF_FS / 60u)  /* 735 */
+#define FF_SUBSTEP_DT 1.0                 /* web frames per substep */
 
 /* the engine's time: the samples since power-on (oc_engine.c) */
 uint32_t ff_ticks(void);
@@ -131,6 +135,11 @@ extern ff_particle_t ff_particles[FF_MAX_PARTICLES];
 extern uint32_t ff_particle_count;
 extern double ff_field_time;
 extern uint32_t ff_total_crossings;
+
+/* the field, for the screen: the particles' places in sim
+ * coordinates, up to max of them, and how many were written */
+typedef struct { int16_t x, y; uint8_t solo; } ff_pt_t;
+uint32_t oc_field_points(ff_pt_t *out, uint32_t max);
 
 void ff_seed_field(uint32_t seed);
 void ff_seed_particles(uint32_t seed);

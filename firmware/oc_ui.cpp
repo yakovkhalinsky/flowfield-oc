@@ -29,9 +29,10 @@
 #include <Arduino.h>
 #include "oc_port.h"
 #include "oc_version.h"
+#include "ff_engine.h"
 #include "../parts/oc_ui_input.h"
 #include "../parts/oc_ui_nav.h"
-#include "../parts/oc_ui_overview.h"
+#include "../parts/oc_ui_field.h"
 #include "../parts/oc_ui_screen.h"
 
 /* --- the display, the platform's side --- */
@@ -290,9 +291,9 @@ static void ui_sample(void)
 static uint32_t ui_draw_us, ui_draw_max_us, ui_flush_us, ui_flush_max_us;
 static uint32_t ui_loop_max_us, ui_loop_last;
 
-/* OVERVIEW's gate history, shifted once a frame in ui_draw, never in the sampler */
-static uint16_t ui_hist[UI_LANES];
-static ui_overview_t ui_ov;
+/* OVERVIEW's field, filled once a frame in ui_draw, never in the sampler */
+static ui_field_t ui_fld;
+static ui_field_pt_t ui_fld_pts[FF_MAX_PARTICLES];
 
 /* --- the screen --- */
 static const char *const TAB_NAME[UI_TAB_COUNT] = {"GEN", "SCL", "CV", "MOD"};
@@ -368,29 +369,25 @@ void ui_draw(void)
         ui_nav.cursor[UI_SCR_OVERVIEW] = oc_selected_track() % UI_LANES;
 
     if (screen == UI_SCR_OVERVIEW) {
+        /* the field itself: the particles, the soloists among them
+         * drawn bigger, under the header the lanes used to wear */
+        static ff_pt_t pts[FF_MAX_PARTICLES];
+        uint32_t n = oc_field_points(pts, FF_MAX_PARTICLES);
         uint32_t i;
-        int16_t note;
-        ui_ov.playing = oc_playing();
-        ui_ov.ext = oc_clock_following();
-        ui_ov.sel = oc_selected_track() % UI_LANES;
-        ui_ov.tempo = oc_tempo();
-        ui_ov.footer = ui_footer(screen);
-        for (i = 0; i < UI_LANES; i++) {
-            oc_gen_label(oc_track_generator(i), ui_ov.lane[i].gen, sizeof ui_ov.lane[i].gen);
-            ui_ov.lane[i].muted = oc_track_muted(i) ? 1u : 0u;
-            ui_ov.lane[i].roll = oc_track_roll_pending(i) ? 1u : 0u;
-            note = oc_track_last_note(i);
-            if (note >= 0)
-                note = (int16_t)(note + oc_track_octave(i) * 12);
-            ui_note_text(note, ui_ov.lane[i].note, sizeof ui_ov.lane[i].note);
-            if (!ui_ov.lane[i].muted)
-                ui_hist[i] = ui_hist_shift(ui_hist[i], oc_track_gate_seen(i));
-            else
-                (void)oc_track_gate_seen(i);   /* drop the flag; the strip stays empty */
-            ui_ov.lane[i].hist = ui_hist[i];
+        ui_fld.playing = oc_playing();
+        ui_fld.ext = oc_clock_following();
+        ui_fld.sel = oc_selected_track() % UI_LANES;
+        ui_fld.tempo = oc_tempo();
+        ui_fld.footer = ui_footer(screen);
+        for (i = 0; i < n; i++) {
+            ui_fld_pts[i].x = pts[i].x;
+            ui_fld_pts[i].y = pts[i].y;
+            ui_fld_pts[i].solo = pts[i].solo;
         }
+        ui_fld.pts = ui_fld_pts;
+        ui_fld.npts = n;
         t1 = micros();
-        ui_overview_draw(&ui_gfx, &ui_ov);
+        ui_field_draw(&ui_gfx, &ui_fld);
     } else {
 
     ui_screen.title = ui_title_buf;

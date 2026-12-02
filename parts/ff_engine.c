@@ -134,6 +134,17 @@ void ff_seed_particles(uint32_t seed)
     }
 }
 
+uint32_t oc_field_points(ff_pt_t *out, uint32_t max)
+{
+    uint32_t i, n = ff_particle_count < max ? ff_particle_count : max;
+    for (i = 0; i < n; i++) {
+        out[i].x = (int16_t)ff_particles[i].x;
+        out[i].y = (int16_t)ff_particles[i].y;
+        out[i].solo = ff_particles[i].solo;
+    }
+    return n;
+}
+
 static uint32_t ff_sim_frame;
 
 void ff_step_once(double dt)
