@@ -158,7 +158,7 @@ void oc_display_flush(void)
 void oc_display_splash(void)
 {
     oc_gfx_clear(&display_gfx);
-    oc_gfx_text5x7(&display_gfx, (UI_FB_W - 10 * UI_CH_W) / 2, 20, "TESSERA-OC");
+    oc_gfx_text5x7(&display_gfx, (UI_FB_W - 10 * UI_CH_W) / 2, 20, "FLOW FIELD");
     oc_gfx_text5x7(&display_gfx, (UI_FB_W - (int32_t)strlen(OC_VERSION_STRING) * UI_CH_W) / 2, 36, OC_VERSION_STRING);
     oc_display_flush();
 }

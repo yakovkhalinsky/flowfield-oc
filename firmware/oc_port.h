@@ -50,6 +50,12 @@ uint8_t oc_playing(void);
  * arrives on the module's first digital input as clock pulses */
 void oc_clock_source(uint8_t source);
 
+/* does the song want the external clock? The platform watches TR1 and
+ * reports, but whether the engine follows is the engine's decision,
+ * gated on the song's Clock setting (Int / TR1): the platform asks
+ * this before it latches, and lets go when it turns false. */
+uint8_t oc_clock_wants_external(void);
+
 /* a MIDI packet in, from the module's USB (the USB-MIDI four bytes: the cable,
  * the status, the two data bytes) */
 void oc_midi_in(uint32_t pkt);
@@ -89,7 +95,7 @@ void oc_track_param_set(uint32_t tr, uint32_t id, int32_t v);
  * and scale. The ids are the engine's: the port asks for the list. */
 const uint8_t *oc_gen_rows(uint32_t gen, uint8_t *count);
 const uint8_t *oc_scl_rows(uint8_t *count);
-const uint8_t *oc_cv_rows(uint8_t *count);
+const uint8_t *oc_cv_rows(uint32_t track, uint8_t *count);
 const uint8_t *oc_mod_rows(uint8_t *count);
 uint32_t oc_cv_scale(uint32_t part);
 uint32_t oc_out_mode(uint32_t part);

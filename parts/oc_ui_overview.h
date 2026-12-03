@@ -12,8 +12,8 @@
 extern "C" {
 #endif
 
-#define UI_LANES 4u
-#define UI_LANE_H 11                /* four lanes and three 0-pixel gaps fill the body */
+#define UI_LANES 3u
+#define UI_LANE_H 11                /* the lanes and their gaps fill the body */
 #define UI_HIST_BITS 16u
 
 /* a lane, as the shell describes it */

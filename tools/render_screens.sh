@@ -13,10 +13,9 @@ set -e
 cd "$(dirname "$0")/.."
 OUT=build/render_screens
 SRC=tools/render_screens
-INC="-I$SRC -Ibuild/gen -Ifirmware -Ivendor/tessera/firmware/src"
+INC="-I$SRC -Ifirmware"
 
 mkdir -p "$OUT"
-[ -f build/gen/melodee_tables.h ] || tools/build_host.sh build >/dev/null
 cc -O2 -w $INC -c -o "$OUT/rs_engine.o" "$SRC/rs_engine.c"
 cc -O2 -w $INC -c -o "$OUT/oc_ui_parts.o" firmware/oc_ui_parts.c
 for f in oc_display oc_ui oc_diag; do
