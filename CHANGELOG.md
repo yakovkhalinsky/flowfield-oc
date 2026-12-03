@@ -3,6 +3,37 @@
 The firmware's releases. The version is the one the firmware carries
 (`firmware/oc_version.h`); the splash on the module's screen shows it.
 
+## v0.1.1 (flowfield-oc) - UNTESTED ON HARDWARE until Yakov confirms it
+
+Two changes on Yakov's word after the first P0 conversation, one
+build:
+
+- **One voice, split pitch and gate (P0.1).** A is the lead's pitch
+  alone: it changes at a note's onset and holds the last pitch
+  while the gate is down. B is the lead's gate on its own out, at
+  the module's gate level (+6 V). C (kick) and D (hats) are
+  unchanged. The **bass is no longer an output** — like the snare
+  it is computed in full and routed nowhere, so the music is
+  untouched and the baseline still passes exactly (the same
+  goldens: 128 steps, 318 notes, the bass's 128 of them now
+  provably silent on every channel). The bass's knobs moved from a
+  track page to the song's MOD page; the panel has three tracks
+  (voice / kick / hats), and the voice's CV page has no out mode —
+  A is always the pitch, B always the gate. The project format is
+  FFO2 (the parts renumbered; no FFO1 project was ever saved, the
+  drive being read only).
+- **TR1 is an optional clock in (P0.2).** A song-global **Clock**
+  setting (MOD page, next to the groove): **Int** (the default) or
+  **TR1**. On Int the rig's clock is ignored outright — the
+  platform's old auto-follow after 24 pulses no longer seizes the
+  engine; the engine itself refuses the latch, the start and the
+  pulses. On TR1 the engine follows as before (24 ppqn, tempo from
+  the pulses), switching to TR1 with a clock already running picks
+  it up within a beat, switching back drops the gates and stops,
+  and a clock that stops mid-song leaves the steps stopped — no
+  fall back to internal. A new host test (`tests/ff_clock_test.c`)
+  holds all of it at the seam.
+
 ## v0.1.0 (flowfield-oc) - UNTESTED ON HARDWARE until Yakov confirms it
 
 The engine swap: **Flow Field** — the web sequencer's field,

@@ -3,31 +3,24 @@
 Last updated 2026-12-03. Update this file at the start and end of every job
 (see `CLAUDE.md`).
 
-## In progress
-
-- **P0.1 + P0.2, on `feat/p0-flowfield`** (briefs:
-  `docs/briefs/2026-12-03-p0-1-single-voice.md` and
-  `docs/briefs/2026-12-03-p0-2-optional-clock-in.md`, shipping
-  together as **0.1.1**). P0.1: one voice — A is the lead's pitch
-  only (it holds the last pitch), B is the lead's gate, C kick,
-  D hats; the bass is computed and routed nowhere, its settings
-  move to the song-global rows, and the panel has three tracks
-  (voice / kick / hats). P0.2: a song-global Clock setting
-  (Int / TR1, default Int) — TR1 only takes the engine when it
-  is chosen, and lets go when it is not.
-
 ## Where it stands
 
-- **P0 is done, on branch `feat/p0-flowfield`** (brief:
-  `docs/briefs/2026-12-02-p0.md`). The Flow Field engine runs behind
-  the tessera-oc platform's seam; OVERVIEW is the field itself; the
-  baseline passes; the device build is green. **Untested on
-  hardware — only Yakov flashes.**
-- **Not pushed.** This machine has no GitHub auth. The remote repo
-  (`yakovkhalinsky/flowfield-oc`) and the draft PR are still to be
-  created — via pizzabox, per the usual route — and `main` here is
-  still the seeded tessera-oc tree; the P0 work is the six commits on
-  `feat/p0-flowfield`.
+- **P0 is done** (brief: `docs/briefs/2026-12-02-p0.md`). The Flow
+  Field engine runs behind the tessera-oc platform's seam; OVERVIEW
+  is the field itself; the baseline passes; the device build is
+  green. **Untested on hardware — only Yakov flashes.**
+- **P0.1 + P0.2 are done, on branch `feat/p0-flowfield`** (briefs:
+  `docs/briefs/2026-12-03-p0-1-single-voice.md` and
+  `docs/briefs/2026-12-03-p0-2-optional-clock-in.md`), shipping
+  together as **0.1.1**: one voice split across A (pitch, held) and
+  B (gate), the bass computed and routed nowhere, three tracks on
+  the panel, and TR1 an optional clock in behind the Clock setting.
+  Host suite and device build green; the baseline is unchanged and
+  still exact. **Untested on hardware.**
+- **Push state.** P0 is on GitHub (`yakovkhalinsky/flowfield-oc`,
+  public) with draft PR #1. The 0.1.1 commits are **local only** —
+  this machine has no GitHub auth; they go up via pizzabox, per the
+  usual route, and update PR #1.
 
 ## What P0 built
 
@@ -57,6 +50,53 @@ Last updated 2026-12-03. Update this file at the start and end of every job
   Serial banner still prints "Tessera-OC " (platform file, left
   alone in P0).
 
+## What P0.1 + P0.2 changed (3 Dec 2026)
+
+- **The routing** (`parts/ff_engine.c`): a lead note is a pitch
+  write on A at its onset plus a gate rise/fall pair on B, B parked
+  at `FF_GATE_PITCH` (+6 V, the platform's own gate octave, so B's
+  high is the module's gate level). A is held up from the first
+  note on — the platform only shows a channel's pitch while its
+  gate is up, so the hold *is* the pitch output, and it survives
+  stops and mutes. The bass's `ff_note_on` call is gone (its
+  computation and draws are untouched, like the snare's); the parts
+  renumbered — voice 0, kick 1, hats 2, bass 3 — and the baseline
+  test's name table reordered with them, so the golden log's text
+  is byte-identical.
+- **The panel** (`parts/ff_view.c`, `firmware/oc_ui.cpp`): three
+  tracks (VOICE / KICK / HATS on PERFORM and OVERVIEW). The bass's
+  four knobs and the Clock setting are song-global P rows on the
+  MOD page (Swing, Burst, Bass, Colour, Oct pops, Gate, Clock).
+  The voice's CV page drops the Out mode row; `oc_cv_rows` now
+  takes the track. `oc_cv_scale` / `oc_out_mode` answer the
+  platform **by channel** now (A the voice's page, B neither scale
+  nor clock, C/D the drums' pages), since a channel is no longer a
+  part. The project format is **FFO2**.
+- **The clock** (`parts/ff_clock.c`, `firmware/oc_platform.cpp`):
+  the engine owns the follow. `oc_clock_wants_external()` reports
+  the Clock setting; the platform's watch counts pulses only when
+  it is set, releases with `oc_clock_source(0)` when it clears,
+  and the engine refuses a latch, a start and pulses while the
+  setting is Int — so the old 24-pulse auto-takeover is gone at
+  both ends. In TR1 with no clock the transport arms but the steps
+  do not advance (the field still flows); a stopped clock leaves
+  the steps stopped. The release drops the gates and stops the
+  transport, so the internal tempo resumes on the next TOP, not
+  mid-song.
+- Two things worth knowing: the sim's frame counter
+  (`ff_sim_frame`, the soloist re-pick phase) is **not** reset by a
+  reseed — a ROLL's field evolves from its seed but not on a cold
+  boot's frame phase (P0 behaviour, left as it is; the baseline's
+  contract is the cold start, and it holds). And a code-reading
+  finding, **untested on hardware**: the kick's note pitch (36) is
+  the 0 V reference itself, so on the platform's model (a channel
+  shows its pitch while its gate is up, 0 V at rest) channel C
+  sits at 0 V high and low; the hats' notes sit at +0.5 V (closed)
+  and +0.83 V (open). The drums'
+  pitches are the web's MIDI numbers and both briefs say the drums
+  are unchanged, so they are — but if C reads flat on the module,
+  that is why, and the fix is a drum gate pitch like B's.
+
 ## Results (2 Dec 2026)
 
 - **Baseline: PASS, both halves.** `tests/ff_baseline_test.c` drives
@@ -82,22 +122,59 @@ Last updated 2026-12-03. Update this file at the start and end of every job
   stream's terminal speed falls under the lead's speed gate); and
   the snare's density default is the page's 1.0.
 
-## Hardware test (Yakov's, from the brief)
+## Results (3 Dec 2026, P0.1 + P0.2)
+
+- **Baseline: PASS, unchanged.** The same goldens, generated for
+  P0 and not regenerated: crossings and the 318-note log exact
+  (lead 63, bass 128, kick 32, hat 95). The output layer is now
+  checked on the new routing: one pitch write on A and one gate
+  rise on B per lead note, A raised exactly once (the hold), B
+  parked at the gate pitch, kick/hats one write and rise per note
+  on C/D, the bass's 128 notes silent on every channel, and on
+  stop the gates fall while A keeps the last lead pitch.
+- **Clock test: PASS** (`tests/ff_clock_test.c`, new): on Int a
+  128-step run harassed with pulses, a clock start and latch
+  offers produces the golden log byte for byte; on TR1 the armed
+  transport advances nothing without pulses, 192 pulses at a
+  140 BPM span drive exactly 32 steps and set the tempo to 140,
+  the kicks land on their steps, a stopped clock stops the steps,
+  and the release drops the gates and stops, with the internal
+  clock stepping again on the next start.
+- **Host tests: all green** via `tools/build_host.sh` — the
+  baseline, the clock test, **231 unit checks** (port 41, UI input
+  53, nav 47, overview helpers 12, field view 9, gfx 69), the
+  render check (docs/img and goldens current; PERFORM now reads
+  T1 VOICE / T2 KICK / T3 HATS), and the CI read-only guards.
+- **Device build: PASS.** `pio run -e T40`: FLASH code 60,664,
+  RAM1 variables 53,088, `firmware.hex` built (230,507 bytes).
+  `tools/check_sections.py`: **the map is sound** — no orphan RAM,
+  stack headroom 405,664 bytes.
+
+## Hardware test (Yakov's, from the briefs)
 
 1. Flash `.pio/build/T40/firmware.hex` (Teensy Loader; the
    calibration survives, the o_C settings do not — export first).
-2. Boot: the splash says FLOW FIELD 0.1.0_T40; OVERVIEW shows the
+2. Boot: the splash says FLOW FIELD 0.1.1_T40; OVERVIEW shows the
    field alive, particles streaming, soloists as blocks.
 3. TOP starts/stops the transport; BOTTOM restarts.
-4. Patch: lead pitch+gate on **A**, bass on **B**, kick pulses on
-   **C**, hats on **D** (closed = short trigger, open = longer).
-5. A 24 ppqn clock into TR1: after 24 pulses the header shows EXT
-   and the rig's clock drives the steps.
-6. TRACK pages edit the parts (GEN/SCL/CV/MOD); PERFORM mutes;
-   a ROLL reseeds at the next bar.
+4. Patch: **A → VCO 1V/oct, B → envelope gate in, C → kick
+   trigger, D → hats trigger.** Play: pitch and gate arrive
+   separately; between notes the pitch holds while the gate
+   rests. (Nothing comes out of B but the gate, and nothing but
+   pitch out of A.)
+5. Clock: leave the setting on **Int** (TRACK → MOD → Clock) and
+   patch a running rig clock into TR1 — the module keeps its own
+   tempo. Switch Clock to **TR1**: within a beat it locks to the
+   rig (header shows EXT). Switch back to Int: it lets go (gates
+   fall, transport stops); TOP starts it on its own tempo again.
+6. TRACK pages edit the three tracks (GEN/SCL/CV/MOD — the bass's
+   knobs and Clock are on MOD); PERFORM mutes; a ROLL reseeds at
+   the next bar.
 
 ## What's next (P1)
 
+- Push the 0.1.1 commits (via pizzabox) so draft PR #1 carries
+  them, with this file's results and the hardware steps.
 - Parameter-page polish (the pages work; the GEN row sets and the
   SCL/MOD layout want a musician's pass).
 - `docs/GUIDE.md`: its pictures are current, its text still
@@ -105,5 +182,5 @@ Last updated 2026-12-03. Update this file at the start and end of every job
 - The project save path stays refused by the platform's read-only
   storage; making saves real is a separate, reviewed storage change.
 - CV-input modulation is P2 in the scope; USB MIDI in likewise.
-- Create the GitHub remote and the draft PR (via pizzabox), with
-  this file's results and the hardware steps in the PR body.
+- If the hardware test finds C flat (see the drum-pitch finding
+  above), the drum gate pitch is a small brief of its own.

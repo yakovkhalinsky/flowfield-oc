@@ -27,22 +27,24 @@ steps, 318 notes. See [Status](#status).
 
 The module has four CV outs (a DAC8565, then an OPA2172 buffer) and
 **no digital outs**: its trigger jacks are inputs. There is no MIDI
-out. So each part gets a channel, and its gate rides on its pitch CV
-(the port's idiom: the CV carries the pitch while the gate is up,
-rests at 0 V otherwise, a 5 ms trigger pulse at the onset for the
-parts set to Trig).
+out. The one voice is split across two outs, pitch on one and gate
+on the other, the way a mono synth wants them; the drums get an out
+each.
 
-| Out | Part | What it carries |
-|---|---|---|
-| **A** | **Lead** | the soloists' crossings: pitch CV + gate, mono (a new note moves the pitch and holds the gate) |
-| **B** | **Bass** | the low stream's centroid, snapped to root/fifth with colour-note variation and octave pops: pitch CV + gate |
-| **C** | **Kick** | pulses on the pattern (four / half / offbeat) |
-| **D** | **Hats** | pulses, offbeat opens and 16ths/8ths; closed is a trigger, open a longer gate |
+| Out | What it carries |
+|---|---|
+| **A** | **Voice pitch**: the soloists' crossings as pitch CV alone — it changes at a note's onset and **holds the last note's pitch** while the gate is down |
+| **B** | **Voice gate**: the lead's gate on its own, at the module's gate level (+6 V) — high exactly while a note sounds |
+| **C** | **Kick**: pulses on the pattern (four / half / offbeat) |
+| **D** | **Hats**: pulses, offbeat opens and 16ths/8ths; closed is a trigger, open a longer gate |
 
-The **snare is computed but routed nowhere**: the engine plays it
-(its pattern and density spend the same chance, in the same order,
-as the web's) and the module's four outs are the four parts above.
-On the web the snare is the second drum voice; here the hats are.
+The **bass and the snare are computed but routed nowhere**: the
+engine plays them in full (their patterns, movement modes, colour
+variation and densities spend the same chance, in the same order,
+as the web's — that is what keeps the baseline exact) and the outs
+above are the whole of what the module plays. The bass's knobs are
+the song's, on the MOD page, the way the web's Bass panel is a
+panel of the song.
 
 The pitches are **1 V an octave** through the module's own EEPROM
 calibration, 0 V = MIDI 36 (C2). Velocity has no CV to go to; it
@@ -51,8 +53,8 @@ chance, so the two engines stay in step).
 
 | In | |
 |---|---|
-| **TR1** | the rig's clock, 24 ppqn: after 24 pulses the engine follows it, and the tempo follows the pulses |
-| **TR2..TR4, CV1..CV4** | read by the platform, unused by the engine in P0 (CV modulation is P2 in the scope) |
+| **TR1** | the rig's clock, 24 ppqn — **only when the song's Clock setting says TR1** (MOD page; the default is Int, and on Int TR1 is ignored however long it runs). On TR1 the engine follows after 24 pulses and the tempo follows the pulses; switching the setting while a clock runs picks it up, and switching back lets go |
+| **TR2..TR4, CV1..CV4** | read by the platform, unused by the engine (CV modulation is P2 in the scope) |
 
 ## Controls
 
@@ -65,33 +67,42 @@ current):
 - **OVERVIEW** is the field itself: every particle a pixel, the
   soloists 2×2 blocks, under a header with the transport, the tempo
   (or EXT) and the selected track.
-- **TRACK** pages carry the parameters: GEN (the part's own knobs),
-  SCL (root, scale, flow, turbulence, soloists, particles), CV (the
-  track's octave, cents, accent, CV scale, out mode), MOD (swing,
-  burst). **PERFORM** mutes and ROLLs (a ROLL reseeds the field at
-  the next bar line). **PROJECT** is the slots — the storage is read
-  only on this build, so a save is refused by the platform, politely.
+- **TRACK** pages carry the parameters, for the three tracks
+  (voice, kick, hats): GEN (the part's own knobs), SCL (root, scale,
+  flow, turbulence, soloists, particles), CV (the track's octave,
+  cents, accent, CV scale — and the out mode, for the drum tracks;
+  the voice's outs are settled: A is always the pitch, B always the
+  gate), MOD (swing, burst, the bass's knobs, and the Clock
+  setting). **PERFORM** mutes and ROLLs (a ROLL reseeds the field
+  at the next bar line). **PROJECT** is the slots — the storage is
+  read only on this build, so a save is refused by the platform,
+  politely.
 
 ## Status
 
-**P0 is built and host-verified; it is untested on hardware.**
-Yakov's hardware test (from the brief): flash the hex → the field
-is alive on OVERVIEW; TOP starts/stops; lead on A, bass on B, kick
-pulses on C, hats on D; a 24 ppqn clock into TR1 takes over.
+**P0 + P0.1 + P0.2 are built and host-verified (version 0.1.1);
+untested on hardware.** Yakov's hardware test (from the briefs):
+flash the hex → the field is alive on OVERVIEW; TOP starts/stops;
+patch A → VCO 1V/oct, B → envelope gate in, C → kick trigger,
+D → hats trigger: pitch and gate arrive separately, and between
+notes the pitch holds while the gate rests. With Clock=Int a rig
+clock in TR1 changes nothing; switch Clock to TR1 and it locks;
+switch back and it lets go.
 
 | | State |
 |---|---|
 | The engine (field, particles, playStep) behind the port's seam | done — `parts/ff_*.c` |
-| The baseline against the web engine | **passing**: crossings and note log, 128 steps / 318 notes |
-| Host tests | the baseline + 231 checks (port 41, UI input 53, nav 47, overview helpers 12, field 9, gfx 69) |
-| OVERVIEW field view, splash, version 0.1.0 | done |
+| The baseline against the web engine | **passing**: crossings and note log, 128 steps / 318 notes — unchanged by P0.1/P0.2 |
+| Host tests | the baseline + the clock test + 231 checks (port 41, UI input 53, nav 47, overview helpers 12, field 9, gfx 69) |
+| OVERVIEW field view, splash, version 0.1.1 | done |
 | Device build (`pio run -e T40`) | see `docs/STATUS.md` for the latest |
 | P1 | parameter-page polish, the GUIDE refresh, the project save path (a separate reviewed storage change) |
 
 The design of record is the scope in the working notes
-(`~/workspace/flowfield-uoc/scope.md`); the job brief is
-`docs/briefs/2026-12-02-p0.md`, and `docs/STATUS.md` is where the
-work is written down as it goes.
+(`~/workspace/flowfield-uoc/scope.md`); the job briefs are
+`docs/briefs/2026-12-02-p0.md` (P0) and the two of 2026-12-03
+(P0.1, P0.2), and `docs/STATUS.md` is where the work is written
+down as it goes.
 
 ## Layout
 
@@ -106,17 +117,18 @@ firmware/            the firmware
   oc_ui_parts.c        the UI's parts (parts/) as one unit of the firmware
   oc_storage.cpp       the module's own flash (the projects; read only)
   oc_port.h            the engine's and the platform's interface
-  oc_version.h         the release the firmware carries (0.1.0)
+  oc_version.h         the release the firmware carries (0.1.1)
   oc_imxrt1062.ld      the memory map (the platform's; untouched by the engine swap)
 parts/               the engine's and the UI's pure-C parts
   ff_engine.c          the field, the particles, playStep, the note outs
   ff_clock.c           the transport and the clocks (internal steps, external pulses)
   ff_view.c            the descriptors, the values, the rows, mutes, ROLL
-  ff_store.c           the project, packed (FFO1, CRC)
+  ff_store.c           the project, packed (FFO2, CRC)
   oc_ui_*.c            the UI's parts (input, nav, gfx, screen, overview helpers, field)
   mono_font.h          the 5 x 7 face (the project's own; the vendored one went with the submodule)
 tests/
   ff_baseline_test.c   the engine against the web's logs
+  ff_clock_test.c      the Clock setting: Int against TR1, at the seam
   gen_ff_baseline.js   the logs, generated from the reference page
   ff_baseline_*.txt    the golden logs (never edited by hand)
   oc_*_test.c          the port's and the UI's unit tests
