@@ -177,8 +177,10 @@ void ff_play_step(int s);
  * a note's onset and holds that pitch while the gate is down; B
  * (channel 1) is the voice's gate, parked at FF_GATE_PITCH so its
  * high level is the platform's own gate level; C (2) and D (3) are
- * the kick's and the hats' own pitch-and-gate, as the parts' notes
- * give them. The bass calls no output at all. */
+ * the kick's and the hats' gates, written at FF_GATE_PITCH too -
+ * their notes' pitches (36, 42, 46) sit at and under a volt, and
+ * the kick's is the 0 V reference itself. The bass calls no output
+ * at all. */
 #define FF_GATE_PITCH (72 * 128)   /* six volts over the 0 V reference */
 
 /* the outputs: a note on a part, at a sample time, for a length in

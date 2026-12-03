@@ -18,7 +18,8 @@
  * The output layer is checked against the note log too, on the
  * P0.1 routing: each lead note is one pitch write on A and one gate
  * rise on B (A itself is raised once, to hold the pitch); the kick
- * and the hats write and raise on C and D as before; the bass's
+ * and the hats raise on C and D, every write there at the gate
+ * pitch (P0.3: their notes' pitches sit at and under a volt); the bass's
  * notes - 128 of the 318 - must produce no CV or gate event on any
  * channel; and on stop the gates fall while A holds the last lead
  * pitch. */
@@ -41,12 +42,15 @@ static int gate_level[4];
 static unsigned gate_on_calls[4];
 static unsigned cv_calls[4];
 static uint32_t last_cv[4];
+static unsigned drum_cv_bad;   /* C/D writes off the gate pitch */
 
 void oc_cv_write(uint32_t ch, uint32_t pitch)
 {
     if (ch < 4) {
         cv_calls[ch]++;
         last_cv[ch] = pitch;
+        if ((ch == 2 || ch == 3) && pitch != (uint32_t)FF_GATE_PITCH)
+            drum_cv_bad++;
     }
 }
 
@@ -213,6 +217,15 @@ int main(void)
         if (last_cv[1] != (uint32_t)FF_GATE_PITCH) {
             fprintf(stderr, "ff_baseline: B is parked at %u, not the gate pitch %d\n",
                     last_cv[1], FF_GATE_PITCH);
+            fails++;
+        }
+        /* the drums' gates stand at the gate pitch too (P0.3): every
+         * write on C and D, not just the last */
+        if (drum_cv_bad || last_cv[2] != (uint32_t)FF_GATE_PITCH ||
+            last_cv[3] != (uint32_t)FF_GATE_PITCH) {
+            fprintf(stderr, "ff_baseline: the drums wrote off the gate pitch "
+                            "(%u bad writes; C last %u, D last %u, gate pitch %d)\n",
+                    drum_cv_bad, last_cv[2], last_cv[3], FF_GATE_PITCH);
             fails++;
         }
         /* A holds the last lead note's pitch */

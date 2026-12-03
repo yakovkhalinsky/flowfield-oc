@@ -291,7 +291,9 @@ uint8_t ff_gate_seen_flag[FF_NTRK];
 /* the channels: A the voice's pitch, B the voice's gate, C the kick,
  * D the hats. The platform shows a channel's pitch only while its
  * gate is up, so A is held up from the first note on - its pitch is
- * the output, and B's fall is what rests. */
+ * the output, and B's fall is what rests. The drums stand at
+ * FF_GATE_PITCH while their gates are up, not at their notes'
+ * pitches (see ff_out_tick). */
 enum { FF_CH_A = 0, FF_CH_B, FF_CH_C, FF_CH_D };
 static const uint8_t FF_PART_CH[FF_NTRK] = {FF_CH_A, FF_CH_C, FF_CH_D, FF_CH_A};
 static uint8_t ff_pitch_hold;          /* A is held up, holding the pitch */
@@ -342,7 +344,13 @@ void ff_out_tick(void)
                 oc_cv_write(FF_CH_B, FF_GATE_PITCH);
                 oc_gate_write(FF_CH_B, 1);
             } else {
-                oc_cv_write(FF_PART_CH[tr], (uint32_t)ff_on_pitch[tr]);
+                /* the drums write the gate pitch, like B: the kick's
+                 * note (36) is the 0 V reference itself, so its own
+                 * pitch would hold C at 0 V high and low - no pulse
+                 * at all - and the hats' notes (42/46) sit under a
+                 * volt. A drum's identity is its gate; closed and
+                 * open hats differ by the gate's length alone */
+                oc_cv_write(FF_PART_CH[tr], FF_GATE_PITCH);
                 oc_gate_write(FF_PART_CH[tr], 1);
             }
             ff_gate_is_on[tr] = 1;
