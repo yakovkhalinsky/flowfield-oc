@@ -33,6 +33,16 @@ build:
   and a clock that stops mid-song leaves the steps stopped — no
   fall back to internal. A new host test (`tests/ff_clock_test.c`)
   holds all of it at the seam.
+- **The drums' gates sit at gate level (P0.3).** The kick and the
+  hats wrote their notes' pitches — 36 for the kick, which *is*
+  the 0 V reference, so C would have sat at 0 V with its gate up
+  and down alike; the hats' 42/46 are +0.5 V / +0.83 V blips. C
+  and D now write `FF_GATE_PITCH` (+6 V) like B's gate; closed
+  and open hats are told apart by gate length alone (5 ms vs
+  longer), as before. The note log, the patterns and the timing
+  are untouched — the baseline passes exactly against the same
+  goldens, and its output checks now hold every C/D write at the
+  gate pitch.
 
 ## v0.1.0 (flowfield-oc) - UNTESTED ON HARDWARE until Yakov confirms it
 

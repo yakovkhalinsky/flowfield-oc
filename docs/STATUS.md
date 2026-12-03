@@ -17,6 +17,12 @@ Last updated 2026-12-03. Update this file at the start and end of every job
   the panel, and TR1 an optional clock in behind the Clock setting.
   Host suite and device build green; the baseline is unchanged and
   still exact. **Untested on hardware.**
+- **P0.3 is done, on the same branch** (brief:
+  `docs/briefs/2026-12-03-p0-3-drum-gate-level.md`), still shipping
+  as **0.1.1**: the kick and the hats write `FF_GATE_PITCH` (+6 V)
+  instead of their notes' pitches, so C and D are real gates.
+  Baseline unchanged and exact; host suite and device build green.
+  **Untested on hardware.**
 - **Push state.** P0 is on GitHub (`yakovkhalinsky/flowfield-oc`,
   public) with draft PR #1. The 0.1.1 commits are **local only** —
   this machine has no GitHub auth; they go up via pizzabox, per the
@@ -88,14 +94,17 @@ Last updated 2026-12-03. Update this file at the start and end of every job
   reseed — a ROLL's field evolves from its seed but not on a cold
   boot's frame phase (P0 behaviour, left as it is; the baseline's
   contract is the cold start, and it holds). And a code-reading
-  finding, **untested on hardware**: the kick's note pitch (36) is
-  the 0 V reference itself, so on the platform's model (a channel
-  shows its pitch while its gate is up, 0 V at rest) channel C
-  sits at 0 V high and low; the hats' notes sit at +0.5 V (closed)
-  and +0.83 V (open). The drums'
-  pitches are the web's MIDI numbers and both briefs say the drums
-  are unchanged, so they are — but if C reads flat on the module,
-  that is why, and the fix is a drum gate pitch like B's.
+  finding from the same review, **fixed by P0.3** (brief:
+  `docs/briefs/2026-12-03-p0-3-drum-gate-level.md`): the kick's
+  note pitch (36) is the 0 V reference itself, so on the platform's
+  model (a channel shows its pitch while its gate is up, 0 V at
+  rest) channel C sat at 0 V high and low — no pulse at all — and
+  the hats' notes sat at +0.5 V (closed) and +0.83 V (open). The
+  drums now write `FF_GATE_PITCH` like B, so C and D stand at
+  +6 V while their gates are up; closed and open hats are told
+  apart by gate length alone. The note log, the patterns and the
+  timing are untouched, and the baseline's output checks now hold
+  every C/D write at the gate pitch.
 
 ## Results (2 Dec 2026)
 
@@ -150,6 +159,23 @@ Last updated 2026-12-03. Update this file at the start and end of every job
   `tools/check_sections.py`: **the map is sound** — no orphan RAM,
   stack headroom 405,664 bytes.
 
+## Results (3 Dec 2026, P0.3)
+
+- **Baseline: PASS, unchanged.** The same goldens, not
+  regenerated: crossings and the 318-note log exact (lead 63,
+  bass 128, kick 32, hat 95). The output checks now also hold
+  every write on C and D at `FF_GATE_PITCH` — one gate-pitch
+  write and one gate rise per drum note, no write off the level.
+- **Host tests: all green** via `tools/build_host.sh` — the
+  baseline, the clock test, **231 unit checks** (port 41, UI
+  input 53, nav 47, overview helpers 12, field view 9, gfx 69),
+  the render check (docs/img and tests/golden current), and the
+  CI read-only guards.
+- **Device build: PASS.** `pio run -e T40`: FLASH code 60,664,
+  RAM1 variables 53,088, `firmware.hex` built (230,507 bytes).
+  `tools/check_sections.py`: **the map is sound** — no orphan
+  RAM, stack headroom 405,664 bytes.
+
 ## Hardware test (Yakov's, from the briefs)
 
 1. Flash `.pio/build/T40/firmware.hex` (Teensy Loader; the
@@ -161,7 +187,9 @@ Last updated 2026-12-03. Update this file at the start and end of every job
    trigger, D → hats trigger.** Play: pitch and gate arrive
    separately; between notes the pitch holds while the gate
    rests. (Nothing comes out of B but the gate, and nothing but
-   pitch out of A.)
+   pitch out of A.) C and D stand at +6 V while their gates are
+   up (P0.3) — real pulses, the open hat's gate longer than the
+   closed one's.
 5. Clock: leave the setting on **Int** (TRACK → MOD → Clock) and
    patch a running rig clock into TR1 — the module keeps its own
    tempo. Switch Clock to **TR1**: within a beat it locks to the
@@ -182,5 +210,5 @@ Last updated 2026-12-03. Update this file at the start and end of every job
 - The project save path stays refused by the platform's read-only
   storage; making saves real is a separate, reviewed storage change.
 - CV-input modulation is P2 in the scope; USB MIDI in likewise.
-- If the hardware test finds C flat (see the drum-pitch finding
-  above), the drum gate pitch is a small brief of its own.
+- The drum gate pitch is fixed (P0.3, above): the hardware test
+  now listens for real +6 V pulses on C and D.
