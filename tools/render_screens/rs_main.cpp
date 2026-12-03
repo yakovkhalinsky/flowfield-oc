@@ -324,8 +324,8 @@ int main(int argc, char **argv)
     oc_display_splash();
     failed |= save_png(out_dir, "screen-splash.png");
 
-    /* HOME: a power-on with nothing saved (the module composes: four
-     * generators, playing). oc_transport only queues the start; one control
+    /* HOME: a power-on with nothing saved (the module composes: the
+     * three tracks, playing). oc_transport only queues the start; one control
      * block latches song.playing so the header shows the play mark, without
      * waiting for a first note. */
     oc_engine_init();
@@ -336,7 +336,7 @@ int main(int argc, char **argv)
     failed |= save_png(out_dir, "screen-home.png");
 
     /* OVERVIEW's other states (phase 3): track 2 selected, track 3 muted,
-     * following TR1, and a ROLL waiting on track 4 */
+     * following TR1, and a ROLL waiting on track 3 */
     oc_select_track(1);
     ui_draw();
     failed |= save_png(out_dir, "screen-overview-t2.png");
@@ -350,11 +350,11 @@ int main(int argc, char **argv)
     ui_draw();
     failed |= save_png(out_dir, "screen-overview-ext.png");
     rs_clock_ext = 0;
-    oc_select_track(3);
-    oc_track_set_roll(3, 1);
+    oc_select_track(2);
+    oc_track_set_roll(2, 1);
     ui_draw();
     failed |= save_png(out_dir, "screen-overview-roll.png");
-    oc_track_set_roll(3, 0);
+    oc_track_set_roll(2, 0);
     oc_select_track(0);
 
     /* the shell's other screens (phase 1c), opened as the router opens them:

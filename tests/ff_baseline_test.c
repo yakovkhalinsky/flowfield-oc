@@ -15,9 +15,13 @@
  * or octave pops, no lead octave jumps), so every chance call in the
  * run draws from the one seeded stream in the web's order.
  *
- * The output layer is checked against the note log too: every note
- * must raise its track's gate exactly once, and every gate must fall
- * by the end. */
+ * The output layer is checked against the note log too, on the
+ * P0.1 routing: each lead note is one pitch write on A and one gate
+ * rise on B (A itself is raised once, to hold the pitch); the kick
+ * and the hats write and raise on C and D as before; the bass's
+ * notes - 128 of the 318 - must produce no CV or gate event on any
+ * channel; and on stop the gates fall while A holds the last lead
+ * pitch. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,18 +36,23 @@ void ff_test_cross_hook(uint32_t step, const int *rows, uint32_t n,
 #include "../firmware/oc_engine.c"
 
 /* ------------------------------------------------ the platform --- */
-static int gate_level[FF_NTRK];
-static unsigned gate_on_calls[FF_NTRK];
+/* the outs, recorded by channel: A 0, B 1, C 2, D 3 */
+static int gate_level[4];
+static unsigned gate_on_calls[4];
+static unsigned cv_calls[4];
+static uint32_t last_cv[4];
 
 void oc_cv_write(uint32_t ch, uint32_t pitch)
 {
-    (void)ch;
-    (void)pitch;
+    if (ch < 4) {
+        cv_calls[ch]++;
+        last_cv[ch] = pitch;
+    }
 }
 
 void oc_gate_write(uint32_t ch, uint32_t on)
 {
-    if (ch < FF_NTRK) {
+    if (ch < 4) {
         if (on)
             gate_on_calls[ch]++;
         gate_level[ch] = on ? 1 : 0;
@@ -56,7 +65,9 @@ static size_t cross_len;
 static char note_buf[1 << 16];
 static size_t note_len;
 static unsigned note_count[FF_NTRK];
-static const char *const PART_NAME[FF_NTRK] = {"lead", "bass", "kick", "hat"};
+/* at the parts' ids (lead, kick, hat, bass): the log's words, so the
+ * golden text is the web's part names whatever the ids are */
+static const char *const PART_NAME[FF_NTRK] = {"lead", "kick", "hat", "bass"};
 
 void ff_test_cross_hook(uint32_t step, const int *rows, uint32_t n,
                         const int *lrows, uint32_t nl)
@@ -149,8 +160,8 @@ int main(void)
     oc_engine_init();
     /* the forced-deterministic path, set through the seam */
     oc_tx_set(FF_TR_HATS, FF_TX_HAT_DEN, 100);
-    oc_tx_set(FF_TR_BASS, FF_TX_BASS_VAR, 0);
-    oc_tx_set(FF_TR_BASS, FF_TX_BASS_OCT, 0);
+    oc_track_param_set(0, FF_P_BASS_VAR, 0);
+    oc_track_param_set(0, FF_P_BASS_OCT, 0);
     oc_track_param_set(0, FF_P_BURST, 0);
     ff_set.snare_den = 1.0;   /* the snare has no seam knob in P0: force it here */
     oc_power_on();
@@ -174,12 +185,49 @@ int main(void)
     fails += compare("crossings", cross_buf, want_cross, "tests/ff_baseline_crossings.txt");
     fails += compare("note log", note_buf, want_notes, "tests/ff_baseline_notes.txt");
 
-    /* the output layer: one gate rise per note, and silence after */
-    for (tr = 0; tr < FF_NTRK; tr++) {
-        if (gate_on_calls[tr] != note_count[tr]) {
-            fprintf(stderr, "ff_baseline: track %u raised its gate %u times for %u notes\n",
-                    tr, gate_on_calls[tr], note_count[tr]);
+    /* the output layer, on the P0.1 routing (channels A 0, B 1, C 2, D 3) */
+    {
+        unsigned lead = note_count[FF_TR_LEAD], kick = note_count[FF_TR_KICK],
+                 hat = note_count[FF_TR_HATS], bass = note_count[FF_TR_BASS];
+        /* B rises once per lead note, C and D once per drum note, and
+         * A rises once in the whole run: the pitch hold */
+        if (gate_on_calls[1] != lead || gate_on_calls[2] != kick ||
+            gate_on_calls[3] != hat || gate_on_calls[0] != 1) {
+            fprintf(stderr, "ff_baseline: gate rises A %u B %u C %u D %u for "
+                            "lead %u, kick %u, hat %u notes\n",
+                    gate_on_calls[0], gate_on_calls[1], gate_on_calls[2],
+                    gate_on_calls[3], lead, kick, hat);
             fails++;
+        }
+        /* one CV write per note on its channel, and one on B (the
+         * gate's parked pitch) per lead note; the bass's notes write
+         * nothing on any channel */
+        if (cv_calls[0] != lead || cv_calls[1] != lead ||
+            cv_calls[2] != kick || cv_calls[3] != hat) {
+            fprintf(stderr, "ff_baseline: CV writes A %u B %u C %u D %u for "
+                            "lead %u, kick %u, hat %u notes (the bass's %u are silent)\n",
+                    cv_calls[0], cv_calls[1], cv_calls[2], cv_calls[3],
+                    lead, kick, hat, bass);
+            fails++;
+        }
+        if (last_cv[1] != (uint32_t)FF_GATE_PITCH) {
+            fprintf(stderr, "ff_baseline: B is parked at %u, not the gate pitch %d\n",
+                    last_cv[1], FF_GATE_PITCH);
+            fails++;
+        }
+        /* A holds the last lead note's pitch */
+        {
+            const char *p = note_buf;
+            int last_lead = -1;
+            while ((p = strstr(p, " part lead midi ")) != 0) {
+                last_lead = atoi(p + 16);
+                p += 16;
+            }
+            if (last_lead < 0 || last_cv[0] != (uint32_t)((last_lead - 36) * 128)) {
+                fprintf(stderr, "ff_baseline: A holds %u, not the last lead pitch (midi %d)\n",
+                        last_cv[0], last_lead);
+                fails++;
+            }
         }
     }
     if (getenv("FF_BASELINE_DUMP")) {
@@ -188,21 +236,27 @@ int main(void)
         f = fopen("tests/ff_baseline_notes.c.txt", "wb");
         if (f) { fwrite(note_buf, 1, note_len, f); fclose(f); }
     }
-    oc_transport(2);                    /* the stop: every gate falls */
+    oc_transport(2);                    /* the stop: the gates fall, A holds */
     oc_clock_advance(FF_FS);
     oc_out_tick();
-    for (tr = 0; tr < FF_NTRK; tr++) {
+    for (tr = 1; tr < 4; tr++) {
         if (gate_level[tr]) {
-            fprintf(stderr, "ff_baseline: track %u's gate never fell\n", tr);
+            fprintf(stderr, "ff_baseline: channel %u's gate never fell\n", tr);
             fails++;
         }
+    }
+    if (!gate_level[0]) {
+        fprintf(stderr, "ff_baseline: A let go of the pitch at the stop\n");
+        fails++;
     }
 
     if (fails)
         return 1;
     printf("ff_baseline: 128 steps, %u notes (lead %u, bass %u, kick %u, hat %u) - "
            "crossings and note log match the web engine\n",
-           note_count[0] + note_count[1] + note_count[2] + note_count[3],
-           note_count[0], note_count[1], note_count[2], note_count[3]);
+           note_count[FF_TR_LEAD] + note_count[FF_TR_BASS] +
+           note_count[FF_TR_KICK] + note_count[FF_TR_HATS],
+           note_count[FF_TR_LEAD], note_count[FF_TR_BASS],
+           note_count[FF_TR_KICK], note_count[FF_TR_HATS]);
     return 0;
 }

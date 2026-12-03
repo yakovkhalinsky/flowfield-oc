@@ -418,8 +418,10 @@ static void oc_clock_out(uint32_t samples)
 
 /* The external clock: the rig's clock comes in on the first trigger input, as
  * a pulse train (a patch's clock is not MIDI). The port watches for the pulses
- * and, once they are there, hands them to the engine's clock path - the same
- * one a MIDI clock uses - and follows them.
+ * and, when the song's Clock setting wants them (Clock: TR1), hands them to
+ * the engine's clock path - the same one a MIDI clock uses - and the engine
+ * follows them. On Int the watch counts nothing: the clock in is optional,
+ * never a takeover.
  *
  * The pulses before the switch are counted, not used: the engine starts on the
  * first start it is sent, and the phase it keeps afterwards is the pulse grid's,
@@ -440,6 +442,23 @@ uint8_t oc_clock_following(void) { return oc_clock_on; }
 static void oc_clock_watch(void)
 {
     uint8_t level = digitalReadFast(oc_pins.tr1);
+    /* the watch reports; the engine decides. The song's Clock setting
+     * (oc_clock_wants_external) gates the follow: on Int the pulses
+     * are not even counted, so a patched rig clock can run forever
+     * without taking the engine, and a follow whose setting leaves
+     * TR1 is released (oc_clock_source(0): the engine drops its
+     * gates and stops). On TR1 the count starts when the setting is
+     * chosen, so a clock already running is picked up a beat later,
+     * with no power cycle. */
+    if (!oc_clock_wants_external()) {
+        if (oc_clock_on) {
+            oc_clock_on = 0;
+            oc_clock_source(0);                  /* let go */
+        }
+        oc_clock_pulses = 0;
+        oc_clock_level = level;
+        return;
+    }
     if (!level && oc_clock_level) {              /* a falling edge: the rig's pulse */
         oc_clock_pulses++;
         if (oc_clock_on)

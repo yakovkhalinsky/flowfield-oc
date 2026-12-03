@@ -31,7 +31,7 @@ typedef struct {
 typedef struct {
     uint8_t playing;            /* the transport is running */
     uint8_t ext;                /* an external clock is followed */
-    uint8_t sel;                /* the selected track, 0..3 */
+    uint8_t sel;                /* the selected track, 0..2 */
     int16_t tempo;              /* the internal clock's tempo */
     const char *footer;         /* the hints, or 0 */
     const ui_field_pt_t *pts;   /* the particles, sim coordinates */
@@ -42,9 +42,9 @@ typedef struct {
 #define UI_FIELD_SIM_W 640
 #define UI_FIELD_SIM_H 720
 
-/* the lanes the header names (the same count oc_ui_overview.h has:
+/* the tracks the header names (the same count oc_ui_overview.h has:
  * the two OVERVIEW parts agree on it, so the define is identical) */
-#define UI_LANES 4u
+#define UI_LANES 3u
 
 /* sim coordinates -> panel coordinates (the body's top-left is
  * (0, UI_BODY_Y); the stage's far corner lands on the body's last

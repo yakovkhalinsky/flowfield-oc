@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Build the host tests: the Flow Field baseline (the engine against the
-# web engine's own logs), the port's own test (the pins and the
-# encoders), and the UI's unit tests.
+# web engine's own logs), the clock test (the Clock setting: Int
+# ignores TR1, TR1 drives the steps), the port's own test (the pins
+# and the encoders), and the UI's unit tests.
 #
 #   tools/build_host.sh          build and run
 #   tools/build_host.sh build    build only
@@ -55,6 +56,11 @@ fi
 cc -O2 -std=c99 -Wall -Wextra -Werror -ffp-contract=off \
    -Ifirmware -o "$OUT/ff_baseline_test" tests/ff_baseline_test.c -lm
 
+# the clock test: the engine under the Clock setting (Int / TR1), on
+# the baseline's forced-deterministic path
+cc -O2 -std=c99 -Wall -Wextra -Werror -ffp-contract=off \
+   -Ifirmware -o "$OUT/ff_clock_test" tests/ff_clock_test.c -lm
+
 # the port's own test: the module's pins (the o_C's own tables) and the
 # encoders' quadrature (the turn the other way must end)
 cc -O2 -w -Ifirmware -o "$OUT/oc_port_test" tests/oc_port_test.c
@@ -74,4 +80,4 @@ cc -O2 -std=c99 -Wall -Wextra -Werror -Iparts -o "$OUT/oc_ui_field_test" tests/o
 
 [ "$1" = build ] && exit 0
 
-"$OUT/ff_baseline_test" && "$OUT/oc_port_test" && "$OUT/oc_ui_test" && "$OUT/oc_ui_nav_test" && "$OUT/oc_ui_overview_test" && "$OUT/oc_ui_field_test" && exec "$OUT/oc_ui_gfx_test"
+"$OUT/ff_baseline_test" && "$OUT/ff_clock_test" && "$OUT/oc_port_test" && "$OUT/oc_ui_test" && "$OUT/oc_ui_nav_test" && "$OUT/oc_ui_overview_test" && "$OUT/oc_ui_field_test" && exec "$OUT/oc_ui_gfx_test"

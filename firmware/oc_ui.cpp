@@ -73,9 +73,10 @@ struct UiRow {
 };
 
 
-/* OVERVIEW: four track lanes; tempo and the clock source live in the header */
+/* OVERVIEW: the three tracks (the voice, the kick, the hats); tempo
+ * and the clock source live in the header */
 static const UiRow PAGE_HOME[] = {
-    {ROW_TRACK, 0, 0}, {ROW_TRACK, 0, 1}, {ROW_TRACK, 0, 2}, {ROW_TRACK, 0, 3},
+    {ROW_TRACK, 0, 0}, {ROW_TRACK, 0, 1}, {ROW_TRACK, 0, 2},
 };
 
 /* PROJECT: the four slots the project is kept in */
@@ -118,7 +119,7 @@ static uint32_t ui_build_rows(uint32_t screen, uint32_t tab)
             return ui_ids_rows(ROW_P, ids, c);
         }
         if (tab == UI_TAB_CV) {
-            ids = oc_cv_rows(&c);
+            ids = oc_cv_rows(oc_selected_track(), &c);
             return ui_ids_rows(ROW_E, ids, c);
         }
         ids = oc_mod_rows(&c);
@@ -421,18 +422,18 @@ void ui_draw(void)
         }
         ui_screen.nrows = 6;
     } else if (screen == UI_SCR_PERFORM) {
-        /* the perform screen: the four tracks, for now */
-        for (i = 0; i < 4u; i++) {
+        /* the perform screen: the three tracks, for now */
+        for (i = 0; i < 3u; i++) {
             uint8_t gen = oc_track_generator(i);
             oc_gen_label(gen, ui_value_buf[i], UI_VALUE_MAX);
             snprintf(ui_label_buf[i], UI_LABEL_MAX, "T%u %s", (unsigned)(i + 1u), ui_value_buf[i]);
             ui_screen.rows[i].label = ui_label_buf[i];
             ui_screen.rows[i].value = 0;
         }
-        snprintf(ui_label_buf[4], UI_LABEL_MAX, "MORE IN PHASE 5");
-        ui_screen.rows[4].label = ui_label_buf[4];
-        ui_screen.rows[4].value = 0;
-        ui_screen.nrows = 5;
+        snprintf(ui_label_buf[3], UI_LABEL_MAX, "MORE IN PHASE 5");
+        ui_screen.rows[3].label = ui_label_buf[3];
+        ui_screen.rows[3].value = 0;
+        ui_screen.nrows = 4;
     } else if (screen == UI_SCR_PROJECT && !oc_storage_ok()) {
         /* the project screen without a drive: no load, and the screen says so */
         snprintf(ui_label_buf[0], UI_LABEL_MAX, "SAVE OFF v%s", OC_VERSION);
@@ -526,7 +527,7 @@ static void ui_apply(const ui_action_t *a, uint32_t screen)
         oc_transport(3u);
         return;
     case UI_ACT_SELECT_TRACK:
-        oc_select_track((uint8_t)(((int32_t)oc_selected_track() + a->n % 4 + 4) % 4));
+        oc_select_track((uint8_t)(((int32_t)oc_selected_track() + a->n % 3 + 3) % 3));
         return;
     case UI_ACT_TEMPO:
         if (!oc_clock_following())     /* an external clock sets the tempo itself */
