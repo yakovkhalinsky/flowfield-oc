@@ -8,10 +8,11 @@
  * flow field on a 640 x 720 stage (the web's reference size, S = 1),
  * divided into 18 pitch bands. Soloist particles crossing into a new
  * band sing the lead; the low half of the stream's centroid drives
- * the bass; a kick / snare / hats backbone runs under it. The snare
- * is computed (its pattern and density draw from the same stream of
- * chance as the web's, in the same order) but routed nowhere: the
- * module's drum parts are the kick (track 3) and the hats (track 4).
+ * the bass; a kick / snare / hats backbone runs under it. The bass
+ * and the snare are computed (their patterns and densities draw from
+ * the same stream of chance as the web's, in the same order) but
+ * routed nowhere: the outs are the one voice (A its pitch, B its
+ * gate), the kick (C) and the hats (D).
  *
  * Everything musical counts in double, as the web's numbers do, and
  * every chance choice draws from the one seeded mulberry32 stream,
@@ -35,8 +36,13 @@ extern "C" {
 #define FF_BAND (FF_H / FF_ROWS)          /* 40 */
 #define FF_MAX_PARTICLES 256
 
-/* the tracks, on the module's four CV outs */
-enum { FF_TR_LEAD = 0, FF_TR_BASS, FF_TR_KICK, FF_TR_HATS, FF_NTRK };
+/* the parts. Three of them are the panel's tracks - the voice, the
+ * kick and the hats; the bass is a part but not a track: computed in
+ * full and routed nowhere, like the snare. The note hook (and so the
+ * baseline's log) names the parts by these ids. */
+enum { FF_TR_LEAD = 0, FF_TR_KICK, FF_TR_HATS, FF_TR_BASS, FF_NTRK };
+/* the tracks the panel selects among (the parts 0..2) */
+#define FF_UI_TRACKS 3
 
 /* the sample rate the engine counts at, and the sim's substep: the
  * sim runs at the web's own frame cadence, 60 Hz, one stepOnce of
@@ -60,18 +66,24 @@ double ff_rng_next(ff_rng_t *g);
 extern ff_rng_t ff_rng;
 
 /* ------------------------------------------------------- parameters --- */
-/* the global (song) parameters, P ids 0..7; the per-track ones are
- * P_MUTE (8) and the CV page's five (9..13, the E ids) */
+/* the global (song) parameters, P ids 0..7 and 14..18; the per-track
+ * ones are P_MUTE (8) and the CV page's five (9..13, the E ids). The
+ * bass's knobs are the song's, not a track's (14..17): the bass is
+ * not a track any more, so they sit with the other song rows, the
+ * way the web's Bass panel sits with its panels. FF_P_CLOCK (18) is
+ * the clock's source: Int, or TR1 when the rig's clock is wanted. */
 enum {
     FF_P_ROOT = 0, FF_P_SCALE, FF_P_FLOW, FF_P_TURB, FF_P_SOLO,
     FF_P_COUNT, FF_P_SWING, FF_P_BURST, FF_P_MUTE,
     FF_E_OCT = 9, FF_E_CENTS, FF_E_ACCENT, FF_E_SCALE, FF_E_OUTMODE,
-    FF_P_COUNT_ALL
+    FF_P_BASS_MODE = 14, FF_P_BASS_VAR, FF_P_BASS_OCT, FF_P_BASS_GATE,
+    FF_P_CLOCK, FF_P_COUNT_ALL
 };
+/* is a P id the song's (its value lives in the globals, not a track's)? */
+#define FF_P_IS_GLOBAL(id) ((id) < FF_P_MUTE || (id) > FF_E_OUTMODE)
 /* the per-track generator parameters (the TX ids) */
 enum {
     FF_TX_MODE = 0, FF_TX_LEAD_DEN, FF_TX_MELODY, FF_TX_OCT,
-    FF_TX_BASS_MODE, FF_TX_BASS_VAR, FF_TX_BASS_OCT, FF_TX_BASS_GATE,
     FF_TX_KICK_PAT, FF_TX_KICK_DEN, FF_TX_HAT_PAT, FF_TX_HAT_DEN,
     FF_TX_COUNT
 };
@@ -84,6 +96,7 @@ enum { FF_HAT_OFFBEAT = 0, FF_HAT_16THS, FF_HAT_8THS, FF_HAT_OFF };
 enum { FF_SNARE_BACK = 0, FF_SNARE_BEATS, FF_SNARE_OFF };   /* computed, not output */
 enum { FF_STYLE_RIVER = 0, FF_STYLE_EDDIES, FF_STYLE_DRIFT, FF_STYLE_STORM };
 enum { FF_OUT_GATE = 0, FF_OUT_TRIG, FF_OUT_CLOCK };
+enum { FF_CLOCK_INT = 0, FF_CLOCK_TR1 };
 
 /* the settings, live (the web eases its sliders toward targets; the
  * module's encoders write these directly, so there is nothing to ease) */
@@ -114,6 +127,9 @@ typedef struct {
     /* the drums */
     int kick_pat, snare_pat, hat_pat;
     double kick_den, snare_den, hat_den;
+    /* the clock's source, an FF_CLOCK_*: 0 = the module's own tempo
+     * (TR1 is ignored), 1 = follow TR1 when the platform latches it */
+    int clock_ext;
 } ff_settings_t;
 
 extern ff_settings_t ff_set;
@@ -157,10 +173,18 @@ extern uint32_t ff_pending_lead_n;
 /* one 16th step of the music (s is the step in the bar) */
 void ff_play_step(int s);
 
-/* the outputs: a note on a track, at a sample time, for a length in
+/* the outs: A (channel 0) is the voice's pitch alone - it changes at
+ * a note's onset and holds that pitch while the gate is down; B
+ * (channel 1) is the voice's gate, parked at FF_GATE_PITCH so its
+ * high level is the platform's own gate level; C (2) and D (3) are
+ * the kick's and the hats' own pitch-and-gate, as the parts' notes
+ * give them. The bass calls no output at all. */
+#define FF_GATE_PITCH (72 * 128)   /* six volts over the 0 V reference */
+
+/* the outputs: a note on a part, at a sample time, for a length in
  * seconds. The pitch goes to the platform in its own unit (a 128th
  * of a semitone, 0 the note at 0 V) by way of oc_cv_write, and the
- * gate rides on it by way of oc_gate_write; ff_out_tick ends them. */
+ * gate by way of oc_gate_write; ff_out_tick ends them. */
 void ff_note_on(uint32_t tr, int midi, double vel, double at_samples, double dur_s);
 void ff_all_notes_off(void);
 void ff_gate_off(uint32_t tr);

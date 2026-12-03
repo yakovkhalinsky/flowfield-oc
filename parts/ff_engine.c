@@ -9,10 +9,12 @@
  * octave pops), this draws on the one seeded stream, in the same
  * call order - the baseline test (tests/) is the judge of that.
  *
- * The voices are not voices here: a note is a pitch on the track's
- * CV out and a gate riding on it (oc_cv_write / oc_gate_write, the
- * platform's side of oc_port.h). The snare is computed and routed
- * nowhere (the module's drum parts are the kick and the hats). */
+ * The voices are not voices here: the outs are CV and gates for the
+ * rig (oc_cv_write / oc_gate_write, the platform's side of
+ * oc_port.h), and the one voice is split across two of them - A
+ * carries its pitch alone and holds it, B carries its gate. The
+ * kick and the hats carry their pitch and gate on their own outs,
+ * C and D. The bass and the snare are computed and routed nowhere. */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -277,7 +279,7 @@ void ff_step_once(double dt)
 }
 
 /* --------------------------------------------------------- the outs --- */
-/* a note's place on its track: the pitch written, the gate up, and
+/* a note's place on its part: the pitch written, the gate up, and
  * the sample the gate falls at. A note still waiting for its swung
  * start sits in the same place, with its pitch unwritten. */
 static double ff_on_at[FF_NTRK], ff_off_at[FF_NTRK];
@@ -285,6 +287,19 @@ static int32_t ff_on_pitch[FF_NTRK];
 static uint8_t ff_gate_is_on[FF_NTRK], ff_on_pending[FF_NTRK];
 int16_t ff_last_note[FF_NTRK];
 uint8_t ff_gate_seen_flag[FF_NTRK];
+
+/* the channels: A the voice's pitch, B the voice's gate, C the kick,
+ * D the hats. The platform shows a channel's pitch only while its
+ * gate is up, so A is held up from the first note on - its pitch is
+ * the output, and B's fall is what rests. */
+enum { FF_CH_A = 0, FF_CH_B, FF_CH_C, FF_CH_D };
+static const uint8_t FF_PART_CH[FF_NTRK] = {FF_CH_A, FF_CH_C, FF_CH_D, FF_CH_A};
+static uint8_t ff_pitch_hold;          /* A is held up, holding the pitch */
+
+static uint32_t ff_gate_ch(uint32_t tr)
+{
+    return tr == FF_TR_LEAD ? FF_CH_B : FF_PART_CH[tr];
+}
 
 static int32_t ff_cv_pitch(uint32_t tr, int midi)
 {
@@ -315,13 +330,26 @@ void ff_out_tick(void)
     for (tr = 0; tr < FF_NTRK; tr++) {
         if (ff_on_pending[tr] && now >= ff_on_at[tr]) {
             ff_on_pending[tr] = 0;
-            oc_cv_write(tr, (uint32_t)ff_on_pitch[tr]);
-            oc_gate_write(tr, 1);
+            if (tr == FF_TR_LEAD) {
+                /* the voice, split: the pitch onto A (written before
+                 * the hold rises, so A never shows the old pitch),
+                 * then the gate onto B, parked at the gate's level */
+                oc_cv_write(FF_CH_A, (uint32_t)ff_on_pitch[tr]);
+                if (!ff_pitch_hold) {
+                    oc_gate_write(FF_CH_A, 1);
+                    ff_pitch_hold = 1;
+                }
+                oc_cv_write(FF_CH_B, FF_GATE_PITCH);
+                oc_gate_write(FF_CH_B, 1);
+            } else {
+                oc_cv_write(FF_PART_CH[tr], (uint32_t)ff_on_pitch[tr]);
+                oc_gate_write(FF_PART_CH[tr], 1);
+            }
             ff_gate_is_on[tr] = 1;
             ff_gate_seen_flag[tr] = 1;
         }
         if (ff_gate_is_on[tr] && now >= ff_off_at[tr]) {
-            oc_gate_write(tr, 0);
+            oc_gate_write(ff_gate_ch(tr), 0);
             ff_gate_is_on[tr] = 0;
         }
     }
@@ -340,7 +368,7 @@ void ff_gate_off(uint32_t tr)
         return;
     ff_on_pending[tr] = 0;
     if (ff_gate_is_on[tr]) {
-        oc_gate_write(tr, 0);
+        oc_gate_write(ff_gate_ch(tr), 0);   /* the voice's gate is B: A holds */
         ff_gate_is_on[tr] = 0;
     }
 }
@@ -518,7 +546,8 @@ void ff_play_step(int s)
                 if (frand() < oct_p && (ff_set.bass_mode == FF_BASS_OCTAVE || s % 2 == 1))
                     m += 12;
             }
-            ff_note_on(FF_TR_BASS, m, vel, at, 0.23 * gate);
+            /* computed in full - and, like the snare, routed nowhere:
+             * the outs are the voice, the kick and the hats */
 #ifdef FF_NOTE_HOOK
             FF_NOTE_HOOK(ff_step_index, FF_TR_BASS, m, ff_vel127(vel));
 #endif

@@ -8,8 +8,13 @@
  * music's steps fall on substep boundaries, the sim first and the
  * step after, as the web's frame loop has it. The internal clock
  * counts steps from the tempo; an external clock (24 ppqn on TR1,
- * latched by the platform) counts six pulses a step instead, the
- * first pulse after a start playing step 0. */
+ * latched by the platform) counts six pulses a step instead - but
+ * only when the song's Clock setting asks for it (Clock: TR1). On
+ * Int the platform's latch is refused here and its pulses are
+ * ignored, however long they run; on TR1 with no clock patched the
+ * transport can be armed with TOP but the steps do not advance (the
+ * field still flows), and a clock that stops mid-song leaves the
+ * steps stopped - there is no fall back to internal. */
 #include "ff_engine.h"
 
 uint8_t ff_playing;
@@ -24,6 +29,13 @@ static double ff_step_samples(void)
     return (double)FF_FS * 60.0 / ((double)ff_set.tempo * 4.0);
 }
 
+/* the steps are the internal clock's: not while TR1 is followed,
+ * and not while TR1 is merely wanted (armed, waiting for a clock) */
+static int ff_internal_steps(void)
+{
+    return ff_clock_src == 0 && !ff_set.clock_ext;
+}
+
 void ff_clock_advance_steps(uint32_t samples)
 {
     if (ff_playing) {
@@ -34,12 +46,12 @@ void ff_clock_advance_steps(uint32_t samples)
                 bite = left;
             ff_sub_acc += bite;
             left -= bite;
-            if (ff_clock_src == 0)
+            if (ff_internal_steps())
                 ff_step_acc += (double)bite;
             if (ff_sub_acc >= FF_SUBSTEP_SAMPLES) {
                 ff_sub_acc = 0;
                 ff_step_once(FF_SUBSTEP_DT);
-                if (ff_clock_src == 0) {
+                if (ff_internal_steps()) {
                     double step_samples = ff_step_samples();
                     while (ff_step_acc >= step_samples) {
                         ff_step_acc -= step_samples;
@@ -76,15 +88,34 @@ void oc_transport(uint8_t request)
 
 uint8_t oc_playing(void) { return ff_playing; }
 
+uint8_t oc_clock_wants_external(void)
+{
+    return ff_set.clock_ext ? 1 : 0;
+}
+
 void oc_clock_source(uint8_t source)
 {
+    if (source == 2 && !ff_set.clock_ext)
+        return;                 /* the song did not ask for TR1: no takeover */
+    if (source == 0 && ff_clock_src == 2) {
+        /* the follow is released: the gates fall and the transport
+         * stops, so the internal tempo resumes on the next start,
+         * not mid-song */
+        ff_clock_src = 0;
+        ff_ext_pulses = 0;
+        ff_last_pulse = 0;
+        ff_step_acc = 0;
+        ff_playing = 0;
+        ff_all_notes_off();
+        return;
+    }
     if (source == 0 || source == 2)
         ff_clock_src = source;
 }
 
 void oc_clock_pulse(void)
 {
-    if (ff_clock_src != 2)
+    if (!ff_set.clock_ext || ff_clock_src != 2)
         return;
     {
         uint32_t now = ff_ticks();
@@ -108,6 +139,8 @@ void oc_clock_pulse(void)
 
 void oc_clock_start(void)
 {
+    if (!ff_set.clock_ext)
+        return;                 /* a start from a clock the song did not ask for */
     ff_ext_pulses = 0;
     ff_last_pulse = 0;
     ff_reset_music();
