@@ -2,9 +2,10 @@
  * Copyright (C) 2026 Yakov Khalinsky */
 /* The o_C port's engine: Flow Field - particles streaming through a
  * seeded flow field, singing. No audio path: the module's tick
- * advances the engine in samples, the sim runs at 100 Hz inside
- * that, and the notes that come out go to the rig as CV with the
- * gate riding on the pitch (see parts/ff_engine.c).
+ * advances the engine in samples, the sim runs at the web's frame
+ * cadence inside that, and the notes that come out go to the rig as
+ * CV and gates: the voice's pitch on A and its gate on B, the kick
+ * on C, the hats on D (see parts/ff_engine.c). */
  *
  * This file is the unity unit the device build and the host tests
  * include; the platform below it provides the CV and the gates. */

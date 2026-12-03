@@ -97,7 +97,11 @@ uint32_t oc_project_pack(uint8_t *out, uint32_t max)
     ff_wr_t w = {out, max, 0};
     uint32_t tr;
     int i;
-    ff_put(&w, "FFO1", 4);
+    /* FFO2 (0.1.1): the parts renumbered and the bass's and clock's
+     * rows are the song's, packed below with the globals; FFO1 bytes
+     * are refused by the magic, and no FFO1 project was ever saved
+     * (the drive is read only) */
+    ff_put(&w, "FFO2", 4);
     ff_put32(&w, (int32_t)ff_set.seed);
     ff_put16(&w, ff_set.tempo);
     {
@@ -109,10 +113,6 @@ uint32_t oc_project_pack(uint8_t *out, uint32_t max)
     ff_put32(&w, (int32_t)(ff_set.lead_density * 100.0 + 0.5));
     ff_put32(&w, ff_set.melody_mode);
     ff_put32(&w, (int32_t)(ff_set.oct_chance * 100.0 + 0.5));
-    ff_put32(&w, ff_set.bass_mode);
-    ff_put32(&w, (int32_t)(ff_set.bass_var * 100.0 + 0.5));
-    ff_put32(&w, (int32_t)(ff_set.bass_oct * 100.0 + 0.5));
-    ff_put32(&w, (int32_t)(ff_set.bass_gate * 100.0 + 0.5));
     ff_put32(&w, ff_set.kick_pat);
     ff_put32(&w, (int32_t)(ff_set.kick_den * 100.0 + 0.5));
     ff_put32(&w, ff_set.snare_pat);
@@ -123,8 +123,10 @@ uint32_t oc_project_pack(uint8_t *out, uint32_t max)
     ff_put32(&w, ff_set.lead_range_hi);
     ff_put32(&w, ff_set.lead_mask);
     ff_put32(&w, ff_set.bass_mask);
+    for (i = FF_P_BASS_MODE; i <= FF_P_CLOCK; i++)
+        ff_put32(&w, oc_track_param_get(0, (uint32_t)i));
     for (tr = 0; tr < FF_NTRK; tr++) {
-        for (i = 9; i < FF_P_COUNT_ALL; i++)
+        for (i = FF_E_OCT; i <= FF_E_OUTMODE; i++)
             ff_put32(&w, ff_track_p[tr][i]);
         {
             uint8_t b = ff_muted[tr];
@@ -147,7 +149,7 @@ int oc_project_unpack(const uint8_t *in, uint32_t len)
     ff_rd_t r = {in, len, 0, 1};
     uint32_t seed, tr;
     int32_t tempo, style, i;
-    if (len < 8 || memcmp(in, "FFO1", 4) != 0)
+    if (len < 8 || memcmp(in, "FFO2", 4) != 0)
         return 0;
     {
         uint32_t stored = (uint32_t)in[len - 4] | ((uint32_t)in[len - 3] << 8)
@@ -167,10 +169,6 @@ int oc_project_unpack(const uint8_t *in, uint32_t len)
     ff_set.lead_density = ff_get32(&r) / 100.0;
     ff_set.melody_mode = ff_get32(&r);
     ff_set.oct_chance = ff_get32(&r) / 100.0;
-    ff_set.bass_mode = ff_get32(&r);
-    ff_set.bass_var = ff_get32(&r) / 100.0;
-    ff_set.bass_oct = ff_get32(&r) / 100.0;
-    ff_set.bass_gate = ff_get32(&r) / 100.0;
     ff_set.kick_pat = ff_get32(&r);
     ff_set.kick_den = ff_get32(&r) / 100.0;
     ff_set.snare_pat = ff_get32(&r);
@@ -181,8 +179,10 @@ int oc_project_unpack(const uint8_t *in, uint32_t len)
     ff_set.lead_range_hi = ff_get32(&r);
     ff_set.lead_mask = ff_get32(&r);
     ff_set.bass_mask = ff_get32(&r);
+    for (i = FF_P_BASS_MODE; i <= FF_P_CLOCK; i++)
+        oc_track_param_set(0, (uint32_t)i, ff_get32(&r));
     for (tr = 0; tr < FF_NTRK; tr++) {
-        for (i = 9; i < FF_P_COUNT_ALL; i++)
+        for (i = FF_E_OCT; i <= FF_E_OUTMODE; i++)
             ff_track_p[tr][i] = ff_get32(&r);
         ff_muted[tr] = (uint8_t)ff_get8(&r);
     }
