@@ -5,7 +5,7 @@
  * advances the engine in samples, the sim runs at the web's frame
  * cadence inside that, and the notes that come out go to the rig as
  * CV and gates: the voice's pitch on A and its gate on B, the kick
- * on C, the hats on D (see parts/ff_engine.c). */
+ * on C, the hats on D (see parts/ff_engine.c).
  *
  * This file is the unity unit the device build and the host tests
  * include; the platform below it provides the CV and the gates. */

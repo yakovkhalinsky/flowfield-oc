@@ -483,10 +483,14 @@ void ff_play_step(int s)
         }
     }
 
-    /* the bass: the low half's centroid, on a short techno leash */
+    /* the bass: the low half's centroid, on a short techno leash.
+     * Its gate length (ff_set.bass_gate) shaped a note's duration
+     * while the bass had an out; the part is computed in full and
+     * routed nowhere now, so only the firing and the pitch remain -
+     * every draw below is the web's, in the web's order */
     if (!ff_muted[FF_TR_BASS]) {
         int fire = 0;
-        double vel = 0.8, gate = ff_set.bass_gate;
+        double vel = 0.8;
         if (s == 0) {
             if (frand() < ff_set.bass_var) {
                 static const int COLOUR[5] = {10, 10, 3, 3, 5};
@@ -502,8 +506,8 @@ void ff_play_step(int s)
             fire = (s % 4 == 2) || s == 0;
             vel = (s % 4 == 2) ? 0.95 : 1.0;
         } else if (ff_set.bass_mode == FF_BASS_PULSE) {
-            if (s % 4 == 0) { fire = 1; vel = 1.0; gate = ff_set.bass_gate * 1.5; }
-            else if (s % 2 == 1 && frand() < 0.3) { fire = 1; vel = 0.35; gate = ff_set.bass_gate * 0.6; }
+            if (s % 4 == 0) { fire = 1; vel = 1.0; }
+            else if (s % 2 == 1 && frand() < 0.3) { fire = 1; vel = 0.35; }
         }
         if (fire) {
             double sum = 0;
