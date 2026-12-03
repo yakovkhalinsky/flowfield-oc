@@ -1,7 +1,20 @@
 # Status
 
-Last updated 2026-12-02. Update this file at the start and end of every job
+Last updated 2026-12-03. Update this file at the start and end of every job
 (see `CLAUDE.md`).
+
+## In progress
+
+- **P0.1 + P0.2, on `feat/p0-flowfield`** (briefs:
+  `docs/briefs/2026-12-03-p0-1-single-voice.md` and
+  `docs/briefs/2026-12-03-p0-2-optional-clock-in.md`, shipping
+  together as **0.1.1**). P0.1: one voice — A is the lead's pitch
+  only (it holds the last pitch), B is the lead's gate, C kick,
+  D hats; the bass is computed and routed nowhere, its settings
+  move to the song-global rows, and the panel has three tracks
+  (voice / kick / hats). P0.2: a song-global Clock setting
+  (Int / TR1, default Int) — TR1 only takes the engine when it
+  is chosen, and lets go when it is not.
 
 ## Where it stands
 
